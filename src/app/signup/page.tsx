@@ -145,7 +145,7 @@ function SignupForm() {
   );
 }
 
-export default function Page(): JSX.Element {
+export default function Page() {
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
       <Suspense fallback={<SignupFormSkeleton />}>

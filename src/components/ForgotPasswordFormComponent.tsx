@@ -20,7 +20,7 @@ export const ForgotPasswordFormComponent = ({
 }: {
   children: ReactNode;
   action: (_: any, formdata: FormData) => Promise<ActionResult>;
-}): JSX.Element => {
+}) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [, setFormState] = useState<ActionResult>({

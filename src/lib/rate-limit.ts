@@ -24,7 +24,7 @@ export class RefillingTokenBucket<_Key> {
 
   private storage = new Map<_Key, RefillBucket>();
 
-  public check(key: _Key, cost: number): boolean {
+  public check(key: _Key, cost: number) {
     const bucket = this.storage.get(key) ?? null;
     if (bucket === null) return true;
 
@@ -38,7 +38,7 @@ export class RefillingTokenBucket<_Key> {
     return bucket.count >= cost;
   }
 
-  public consume(key: _Key, cost: number): boolean {
+  public consume(key: _Key, cost: number) {
     let bucket = this.storage.get(key) ?? null;
     const now = Date.now();
     if (bucket === null) {
@@ -71,7 +71,7 @@ export class Throttler<_Key> {
     this.timeoutSeconds = timeoutSeconds;
   }
 
-  public consume(key: _Key): boolean {
+  public consume(key: _Key) {
     let counter = this.storage.get(key) ?? null;
     const now = Date.now();
     if (counter === null) {
@@ -96,7 +96,7 @@ export class Throttler<_Key> {
     return true;
   }
 
-  public reset(key: _Key): void {
+  public reset(key: _Key) {
     this.storage.delete(key);
   }
 }
@@ -112,7 +112,7 @@ export class ExpiringTokenBucket<_Key> {
     this.expiresInSeconds = expiresInSeconds;
   }
 
-  public check(key: _Key, cost: number): boolean {
+  public check(key: _Key, cost: number) {
     const bucket = this.storage.get(key) ?? null;
     const now = Date.now();
     if (bucket === null) {
@@ -124,7 +124,7 @@ export class ExpiringTokenBucket<_Key> {
     return bucket.count >= cost;
   }
 
-  public consume(key: _Key, cost: number): boolean {
+  public consume(key: _Key, cost: number) {
     let bucket = this.storage.get(key) ?? null;
     const now = Date.now();
     if (bucket === null) {
@@ -146,7 +146,7 @@ export class ExpiringTokenBucket<_Key> {
     return true;
   }
 
-  public reset(key: _Key): void {
+  public reset(key: _Key) {
     this.storage.delete(key);
   }
 }

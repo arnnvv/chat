@@ -47,7 +47,7 @@ export interface RatchetSession {
   skippedKeys: Map<string, SkippedMessageKey>;
 }
 
-function cloneKeyPair(keyPair: KeyPair): KeyPair {
+function cloneKeyPair(keyPair: KeyPair) {
   return {
     privateKey: new Uint8Array(keyPair.privateKey),
     publicKey: new Uint8Array(keyPair.publicKey),
@@ -83,17 +83,17 @@ function cloneSession(session: RatchetSession): RatchetSession {
   };
 }
 
-function bytesToHex(bytes: Uint8Array): string {
+function bytesToHex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
     "",
   );
 }
 
-function buildLookupKey(publicKey: Uint8Array, messageNumber: number): string {
+function buildLookupKey(publicKey: Uint8Array, messageNumber: number) {
   return `${bytesToHex(publicKey)}:${messageNumber}`;
 }
 
-export function serializeHeader(header: MessageHeader): Uint8Array {
+export function serializeHeader(header: MessageHeader) {
   const buffer = new Uint8Array(40);
   buffer.set(header.dhPublicKey, 0);
   const view = new DataView(buffer.buffer);
@@ -102,10 +102,7 @@ export function serializeHeader(header: MessageHeader): Uint8Array {
   return buffer;
 }
 
-function deriveRootAndChainKey(
-  rootKey: Uint8Array,
-  dhOutput: Uint8Array,
-): { rootKey: Uint8Array; chainKey: Uint8Array } {
+function deriveRootAndChainKey(rootKey: Uint8Array, dhOutput: Uint8Array) {
   const derived = hkdfDerive(
     dhOutput,
     rootKey.length === 0 ? EMPTY_ROOT_KEY : rootKey,
@@ -119,7 +116,7 @@ function deriveRootAndChainKey(
   };
 }
 
-function pruneExpiredSkippedKeys(session: RatchetSession): void {
+function pruneExpiredSkippedKeys(session: RatchetSession) {
   const cutoff = Date.now() - SKIPPED_KEY_TTL_MS;
   for (const [lookupKey, entry] of session.skippedKeys.entries()) {
     if (entry.timestamp < cutoff) {
@@ -128,10 +125,7 @@ function pruneExpiredSkippedKeys(session: RatchetSession): void {
   }
 }
 
-function skipMessageKeys(
-  session: RatchetSession,
-  targetMessageNumber: number,
-): RatchetSession {
+function skipMessageKeys(session: RatchetSession, targetMessageNumber: number) {
   if (!session.receivingChainKey) {
     if (targetMessageNumber !== 0) {
       throw new Error("Receiving chain is not initialized.");
@@ -143,7 +137,7 @@ function skipMessageKeys(
     throw new Error("Too many skipped messages.");
   }
 
-  let nextSession = cloneSession(session);
+  const nextSession = cloneSession(session);
   while (nextSession.recvMessageNumber < targetMessageNumber) {
     if (!nextSession.receivingChainKey || !nextSession.remoteDHPublicKey) {
       throw new Error("Receiving chain is not initialized.");
@@ -172,8 +166,8 @@ function skipMessageKeys(
 function performDHRatchet(
   session: RatchetSession,
   remoteDHPublicKey: Uint8Array,
-): RatchetSession {
-  let nextSession = cloneSession(session);
+) {
+  const nextSession = cloneSession(session);
 
   const receivingDhOutput = x25519DH(
     nextSession.dhKeyPair.privateKey,
@@ -253,8 +247,8 @@ export function initRatchetAsResponder(
 export async function ratchetEncrypt(
   session: RatchetSession,
   plaintext: Uint8Array,
-): Promise<{ session: RatchetSession; envelope: EncryptedEnvelope }> {
-  let nextSession = cloneSession(session);
+) {
+  const nextSession = cloneSession(session);
   pruneExpiredSkippedKeys(nextSession);
 
   if (!nextSession.sendingChainKey) {
@@ -310,7 +304,7 @@ export async function ratchetEncrypt(
 export async function ratchetDecrypt(
   session: RatchetSession,
   envelope: EncryptedEnvelope,
-): Promise<{ session: RatchetSession; plaintext: Uint8Array }> {
+) {
   let nextSession = cloneSession(session);
   pruneExpiredSkippedKeys(nextSession);
 

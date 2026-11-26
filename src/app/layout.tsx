@@ -14,7 +14,7 @@ export default function RootLayout({
   children,
 }: Readonly<{
   children: ReactNode;
-}>): JSX.Element {
+}>) {
   return (
     <html lang="en">
       <body className={cn("min-h-screen bg-background font-sans antialiased")}>

@@ -4,7 +4,7 @@ type Email = {
   email: string;
 };
 
-export const validateEmail = (data: Email): boolean => {
+export const validateEmail = (data: Email) => {
   if (typeof data.email !== "string") {
     console.error("Invalid type: email must be a string.");
     return false;
@@ -17,7 +17,7 @@ export const validateEmail = (data: Email): boolean => {
   return true;
 };
 
-export const validateMessage = (data: Message): boolean => {
+export const validateMessage = (data: Message) => {
   if (typeof data.id !== "number") {
     console.error("Invalid type: id must be a number.");
     return false;
@@ -44,7 +44,7 @@ export const validateMessage = (data: Message): boolean => {
   return true;
 };
 
-export const validateMessages = (data: Message[]): boolean => {
+export const validateMessages = (data: Message[]) => {
   if (!Array.isArray(data)) {
     console.error("Invalid type: data must be an array.");
     return false;

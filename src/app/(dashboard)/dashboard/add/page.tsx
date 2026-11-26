@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: "Add a friend to your account",
 };
 
-export default async function Page(): Promise<JSX.Element> {
+export default async function Page() {
   const { user } = await getCurrentSession();
   if (!user) return redirect("/login");
 

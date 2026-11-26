@@ -154,7 +154,7 @@ function encodeBase32_internal(
   bytes: Uint8Array,
   alphabet: string,
   padding: EncodingPadding,
-): string {
+) {
   let result = "";
   for (let i = 0; i < bytes.byteLength; i += 5) {
     let buffer = 0n;
@@ -188,7 +188,7 @@ function encodeBase64_internal(
   bytes: Uint8Array,
   alphabet: string,
   padding: EncodingPadding,
-): string {
+) {
   let result = "";
   for (let i = 0; i < bytes.byteLength; i += 3) {
     let buffer = 0;
@@ -216,7 +216,7 @@ function decodeBase64_internal(
   encoded: string,
   decodeMap: Record<string, number>,
   padding: DecodingPadding,
-): Uint8Array {
+) {
   const result = new Uint8Array(Math.ceil(encoded.length / 4) * 3);
   let totalBytes = 0;
   for (let i = 0; i < encoded.length; i += 4) {
@@ -263,11 +263,11 @@ function decodeBase64_internal(
   return result.slice(0, totalBytes);
 }
 
-export function encodeBase64urlNoPadding(bytes: Uint8Array): string {
+export function encodeBase64urlNoPadding(bytes: Uint8Array) {
   return encodeBase64_internal(bytes, base64urlAlphabet, EncodingPadding.None);
 }
 
-export function encodeBase32LowerCaseNoPadding(bytes: Uint8Array): string {
+export function encodeBase32LowerCaseNoPadding(bytes: Uint8Array) {
   return encodeBase32_internal(
     bytes,
     base32LowerCaseAlphabet,
@@ -275,7 +275,7 @@ export function encodeBase32LowerCaseNoPadding(bytes: Uint8Array): string {
   );
 }
 
-export function encodeHexLowerCase(data: Uint8Array): string {
+export function encodeHexLowerCase(data: Uint8Array) {
   let result = "";
   for (let i = 0; i < data.length; i++) {
     result += alphabetLowerCase[data[i] >> 4];
@@ -284,11 +284,11 @@ export function encodeHexLowerCase(data: Uint8Array): string {
   return result;
 }
 
-export function encodeBase64(bytes: Uint8Array): string {
+export function encodeBase64(bytes: Uint8Array) {
   return encodeBase64_internal(bytes, base64Alphabet, EncodingPadding.Include);
 }
 
-export function decodeBase64(encoded: string): Uint8Array {
+export function decodeBase64(encoded: string) {
   return decodeBase64_internal(
     encoded,
     base64DecodeMap,
@@ -296,7 +296,7 @@ export function decodeBase64(encoded: string): Uint8Array {
   );
 }
 
-export function decodeBase64urlIgnorePadding(encoded: string): Uint8Array {
+export function decodeBase64urlIgnorePadding(encoded: string) {
   return decodeBase64_internal(
     encoded,
     base64urlDecodeMap,
@@ -304,7 +304,7 @@ export function decodeBase64urlIgnorePadding(encoded: string): Uint8Array {
   );
 }
 
-export function encodeBase32UpperCaseNoPadding(bytes: Uint8Array): string {
+export function encodeBase32UpperCaseNoPadding(bytes: Uint8Array) {
   return encodeBase32_internal(
     bytes,
     base32UpperCaseAlphabet,

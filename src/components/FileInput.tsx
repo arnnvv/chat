@@ -2,7 +2,7 @@
 
 import type { JSX } from "react";
 
-export const FileInput = (): JSX.Element => (
+export const FileInput = () => (
   <input
     id="upload-button"
     name="file"

@@ -1,4 +1,4 @@
-const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
+const arrayBufferToBase64 = (buffer: ArrayBuffer) => {
   let binary = "";
   const bytes = new Uint8Array(buffer);
   for (let i = 0; i < bytes.byteLength; i++) {
@@ -7,7 +7,7 @@ const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
   return window.btoa(binary);
 };
 
-const base64ToArrayBuffer = (base64: string): ArrayBuffer => {
+const base64ToArrayBuffer = (base64: string) => {
   const binary_string = window.atob(base64);
   const len = binary_string.length;
   const bytes = new Uint8Array(len);
@@ -21,23 +21,23 @@ const keyGenAlgorithm = {
   name: "X25519",
 };
 
-export const generateX25519KeyPair = async (): Promise<CryptoKeyPair> => {
+export const generateX25519KeyPair = async () => {
   return (await window.crypto.subtle.generateKey(keyGenAlgorithm, false, [
     "deriveKey",
   ])) as CryptoKeyPair;
 };
 
-export const exportPublicKey = async (key: CryptoKey): Promise<string> => {
+export const exportPublicKey = async (key: CryptoKey) => {
   const exported = await window.crypto.subtle.exportKey("raw", key);
   return arrayBufferToBase64(exported);
 };
 
-export const exportPrivateKey = async (key: CryptoKey): Promise<string> => {
+export const exportPrivateKey = async (key: CryptoKey) => {
   const exported = await window.crypto.subtle.exportKey("pkcs8", key);
   return arrayBufferToBase64(exported);
 };
 
-export const importPublicKey = async (keyData: string): Promise<CryptoKey> => {
+export const importPublicKey = async (keyData: string) => {
   const buffer = base64ToArrayBuffer(keyData);
   return await window.crypto.subtle.importKey(
     "raw",
@@ -48,7 +48,7 @@ export const importPublicKey = async (keyData: string): Promise<CryptoKey> => {
   );
 };
 
-export const importPrivateKey = async (keyData: string): Promise<CryptoKey> => {
+export const importPrivateKey = async (keyData: string) => {
   const buffer = base64ToArrayBuffer(keyData);
   return await window.crypto.subtle.importKey(
     "pkcs8",
@@ -62,7 +62,7 @@ export const importPrivateKey = async (keyData: string): Promise<CryptoKey> => {
 export const deriveSharedSecret = async (
   privateKey: CryptoKey,
   publicKey: CryptoKey,
-): Promise<CryptoKey> => {
+) => {
   return await window.crypto.subtle.deriveKey(
     {
       name: "X25519",
@@ -78,10 +78,7 @@ export const deriveSharedSecret = async (
   );
 };
 
-export const encryptMessage = async (
-  key: CryptoKey,
-  plaintext: string,
-): Promise<string> => {
+export const encryptMessage = async (key: CryptoKey, plaintext: string) => {
   const iv = window.crypto.getRandomValues(new Uint8Array(12));
   const encodedPlaintext = new TextEncoder().encode(plaintext);
 
@@ -100,10 +97,7 @@ export const encryptMessage = async (
   return `${ivB64}:${ciphertextB64}`;
 };
 
-export const decryptMessage = async (
-  key: CryptoKey,
-  encryptedData: string,
-): Promise<string> => {
+export const decryptMessage = async (key: CryptoKey, encryptedData: string) => {
   try {
     const [ivB64, ciphertextB64] = encryptedData.split(":");
 

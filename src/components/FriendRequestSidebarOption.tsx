@@ -22,7 +22,7 @@ export const FriendRequestSidebarOption = ({
 }: {
   sessionId: number;
   initialUnseenFriendRequests: number;
-}): JSX.Element => {
+}) => {
   const [unsceenReq, setUnsceenReq] = useState<number>(
     initialUnseenFriendRequests,
   );
@@ -32,8 +32,8 @@ export const FriendRequestSidebarOption = ({
     const channelName = toPusherKey(`private-user:${sessionId}`);
     pusherClient.subscribe(channelName);
 
-    const friendReqHandler = (payload: FriendRequestPayload): void => {
-      setUnsceenReq((prev: number): number => prev + 1);
+    const friendReqHandler = (payload: FriendRequestPayload) => {
+      setUnsceenReq((prev: number) => prev + 1);
 
       if (pathname !== "/dashboard/requests") {
         toast.custom((t: any) => (
@@ -48,8 +48,8 @@ export const FriendRequestSidebarOption = ({
       }
     };
 
-    const addedFriendHandler = (): void => {
-      setUnsceenReq((prev: number): number => prev - 1);
+    const addedFriendHandler = () => {
+      setUnsceenReq((prev: number) => prev - 1);
     };
 
     pusherClient.bind("incoming_friend_request", friendReqHandler);

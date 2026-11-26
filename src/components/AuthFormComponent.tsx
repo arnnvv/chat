@@ -22,7 +22,7 @@ export const AuthFormComponent = ({
   children: ReactNode;
   action: (_: any, formdata: FormData) => Promise<ActionResult>;
   onSuccessRedirect: string;
-}): JSX.Element => {
+}) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [, setFormState] = useState<{

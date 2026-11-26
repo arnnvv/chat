@@ -12,10 +12,11 @@ import {
   type SessionValidationResult,
   validateSessionToken,
 } from "./lib/auth";
+import type { StoredMessagePayload } from "./lib/crypto/wire-format";
 import { db } from "./lib/db";
 import {
-  devices,
   type Device,
+  devices,
   deviceVerifications,
   emailVerificationRequests,
   type FriendRequest,
@@ -29,7 +30,6 @@ import {
   type User,
   users,
 } from "./lib/db/schema";
-import type { StoredMessagePayload } from "./lib/crypto/wire-format";
 import { sendEmail } from "./lib/email";
 import type { ActionResult } from "./lib/formComtrol";
 import {
@@ -39,10 +39,10 @@ import {
 } from "./lib/password";
 import { pusherServer } from "./lib/pusher-server";
 import { globalGETRateLimit, globalPOSTRateLimit } from "./lib/request";
-import {
-  type PublicDeviceInfo,
-  type SafeUser,
-  type SafeUserWithDevices,
+import type {
+  PublicDeviceInfo,
+  SafeUser,
+  SafeUserWithDevices,
 } from "./lib/safe-user";
 import { deleteSessionTokenCookie, setSessionTokenCookie } from "./lib/session";
 import { utapi } from "./lib/upload";
@@ -125,10 +125,7 @@ async function getSafeUserWithDevicesById(
   };
 }
 
-async function areUsersFriends(
-  userIdA: number,
-  userIdB: number,
-): Promise<boolean> {
+async function areUsersFriends(userIdA: number, userIdB: number) {
   if (userIdA === userIdB) {
     return true;
   }
@@ -510,10 +507,7 @@ export async function resendOTPAction() {
   }
 }
 
-export async function forgotPasswordAction(
-  _: any,
-  formData: FormData,
-): Promise<ActionResult> {
+export async function forgotPasswordAction(_: any, formData: FormData) {
   if (!(await globalPOSTRateLimit())) {
     return {
       success: false,
@@ -680,10 +674,7 @@ export async function resendOTPForgotPassword(email: string) {
   }
 }
 
-export async function resetPasswordAction(
-  _: any,
-  formData: FormData,
-): Promise<ActionResult> {
+export async function resetPasswordAction(_: any, formData: FormData) {
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
   const confirmPassword = formData.get("confirmPassword") as string;
@@ -807,7 +798,7 @@ export const changeUsernameAction = async (
   }
 };
 
-export async function uploadFile(fd: FormData): Promise<ActionResult> {
+export async function uploadFile(fd: FormData) {
   const { session, user } = await getCurrentSession();
   if (session === null)
     return {
@@ -839,10 +830,7 @@ export async function uploadFile(fd: FormData): Promise<ActionResult> {
   };
 }
 
-export const addFriendAction = async (
-  _: any,
-  formData: FormData,
-): Promise<ActionResult> => {
+export const addFriendAction = async (_: any, formData: FormData) => {
   if (!(await globalPOSTRateLimit())) {
     return {
       success: false,
@@ -1178,7 +1166,7 @@ export const sendMessageAction = async ({
 export async function registerDeviceAction(
   publicKey: string,
   deviceName: string,
-): Promise<ActionResult> {
+) {
   if (!(await globalPOSTRateLimit())) {
     return { success: false, message: "Too many requests" };
   }
@@ -1251,7 +1239,7 @@ function isValidNumericKeyId(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-function validateSignedPreKeyInput(value: SignedPreKeyInput): boolean {
+function validateSignedPreKeyInput(value: SignedPreKeyInput) {
   return (
     isValidNumericKeyId(value.keyId) &&
     isNonEmptyString(value.publicKey) &&
@@ -1259,7 +1247,7 @@ function validateSignedPreKeyInput(value: SignedPreKeyInput): boolean {
   );
 }
 
-function validateOneTimePreKeyInput(value: OneTimePreKeyInput): boolean {
+function validateOneTimePreKeyInput(value: OneTimePreKeyInput) {
   return isValidNumericKeyId(value.keyId) && isNonEmptyString(value.publicKey);
 }
 
@@ -1370,7 +1358,7 @@ export async function upgradeLegacyDeviceBundleAction(input: {
   identitySigningPublicKey: string;
   signedPreKey: SignedPreKeyInput;
   oneTimePreKeys: OneTimePreKeyInput[];
-}): Promise<ActionResult> {
+}) {
   if (!(await globalPOSTRateLimit())) {
     return { success: false, message: "Too many requests" };
   }
@@ -1531,7 +1519,7 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
 export async function refillOneTimePreKeysAction(
   deviceId: number,
   keys: OneTimePreKeyInput[],
-): Promise<ActionResult> {
+) {
   if (!(await globalPOSTRateLimit())) {
     return { success: false, message: "Too many requests" };
   }
@@ -1568,7 +1556,7 @@ export async function refillOneTimePreKeysAction(
 export async function rotateSignedPreKeyAction(input: {
   deviceId: number;
   signedPreKey: SignedPreKeyInput;
-}): Promise<ActionResult> {
+}) {
   if (!(await globalPOSTRateLimit())) {
     return { success: false, message: "Too many requests" };
   }
@@ -1776,9 +1764,7 @@ export async function getVerifiedDeviceIdsForContact(
  * @param deviceIdsToVerify An array of device IDs to mark as verified.
  * @returns ActionResult indicating success or failure.
  */
-export async function verifyDevicesAction(
-  deviceIdsToVerify: number[],
-): Promise<ActionResult> {
+export async function verifyDevicesAction(deviceIdsToVerify: number[]) {
   const { user } = await getCurrentSession();
   if (!user) {
     return { success: false, message: "Not authenticated" };

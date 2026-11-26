@@ -11,11 +11,7 @@ import { sessionStore } from "@/lib/crypto/session-store";
 import { cryptoStore } from "@/lib/crypto-store";
 import { Spinner } from "./ui/spinner";
 
-export function DeviceSetupCheck({
-  children,
-}: {
-  children: ReactNode;
-}): JSX.Element {
+export function DeviceSetupCheck({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [isChecking, setIsChecking] = useState(true);
 

@@ -125,7 +125,7 @@ export const MessagesComp = ({
   sessionId: number;
   sessionImg: string | null | undefined;
   initialMessages: Message[];
-}): JSX.Element => {
+}) => {
   const parentRef = useRef<HTMLDivElement>(null);
 
   const [decryptedMessages, setDecryptedMessages] = useState<
@@ -250,7 +250,7 @@ export const MessagesComp = ({
       }
     };
 
-    const pendingMessageHandler = (event: Event): void => {
+    const pendingMessageHandler = (event: Event) => {
       const customEvent = event as CustomEvent<PendingSentMessageEventDetail>;
       setDecryptedMessages((prev) =>
         mergeMessage(prev, {

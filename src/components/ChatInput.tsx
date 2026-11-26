@@ -35,7 +35,7 @@ interface PendingSentMessageEventDetail {
   plaintext: string;
 }
 
-function emitPendingSentMessage(detail: PendingSentMessageEventDetail): void {
+function emitPendingSentMessage(detail: PendingSentMessageEventDetail) {
   window.dispatchEvent(
     new CustomEvent<PendingSentMessageEventDetail>("chat:message-sent", {
       detail,
@@ -121,7 +121,7 @@ export const ChatInput = ({
 }: {
   sender: UserWithDevices;
   receiver: UserWithDevices;
-}): JSX.Element => {
+}) => {
   const textareaRef: RefObject<HTMLTextAreaElement | null> =
     useRef<HTMLTextAreaElement | null>(null);
 
@@ -256,7 +256,7 @@ export const ChatInput = ({
         />
 
         <div
-          onClick={(): void => textareaRef.current?.focus()}
+          onClick={() => textareaRef.current?.focus()}
           className="py-2"
           aria-hidden="true"
         >

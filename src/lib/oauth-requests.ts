@@ -45,10 +45,7 @@ export function createOAuth2Request(
   return request;
 }
 
-export function encodeBasicCredentials(
-  username: string,
-  password: string,
-): string {
+export function encodeBasicCredentials(username: string, password: string) {
   const bytes = new TextEncoder().encode(`${username}:${password}`);
   return encodeBase64(bytes);
 }
@@ -103,9 +100,7 @@ function createOAuth2RequestError(result: object): OAuth2RequestError {
   return new OAuth2RequestError(code, description, uri, state);
 }
 
-export async function sendTokenRevocationRequest(
-  request: Request,
-): Promise<void> {
+export async function sendTokenRevocationRequest(request: Request) {
   let response: Response;
   try {
     response = await fetch(request);

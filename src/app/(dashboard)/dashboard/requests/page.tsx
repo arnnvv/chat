@@ -6,15 +6,13 @@ import type { FriendRequest, User } from "@/lib/db/schema";
 import { getFriendRequests } from "@/lib/getFriendRequests";
 import { resolveIdstoUsers } from "@/lib/resolveIdsToUsers";
 
-export default async function page(): Promise<JSX.Element> {
+export default async function page() {
   const { user } = await getCurrentSession();
   if (!user) return redirect("/login");
   const incoming_friend_requests: FriendRequest[] = await getFriendRequests(
     user.id,
   );
-  const ids: number[] = incoming_friend_requests.map(
-    (req): number => req.requesterId,
-  );
+  const ids: number[] = incoming_friend_requests.map((req) => req.requesterId);
   const users: User[] = await resolveIdstoUsers(ids);
 
   const incommingFriendReqUsers = users.map((user: User) => {

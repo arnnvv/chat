@@ -17,7 +17,7 @@ export default async function Page({
   params: Promise<{
     chatId: string;
   }>;
-}): Promise<JSX.Element> {
+}) {
   const { chatId } = await params;
   const { user: session } = await getCurrentSession();
   if (!session) {

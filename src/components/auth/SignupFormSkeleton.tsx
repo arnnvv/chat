@@ -9,7 +9,7 @@ import {
 import { Separator } from "@/components/ui/seperator";
 import "react-loading-skeleton/dist/skeleton.css";
 
-export function SignupFormSkeleton(): JSX.Element {
+export function SignupFormSkeleton() {
   return (
     <Card className="w-full max-w-md bg-gray-100 border-none shadow-none animate-pulse">
       <CardHeader className="space-y-2 pb-6">

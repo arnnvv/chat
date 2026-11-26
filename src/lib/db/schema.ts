@@ -14,9 +14,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
-export const createTable = pgTableCreator(
-  (name: string): string => `chat_${name}`,
-);
+export const createTable = pgTableCreator((name: string) => `chat_${name}`);
 
 export const friendReqStatusEnum = pgEnum("friend_req_status", [
   "pending",

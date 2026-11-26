@@ -5,30 +5,30 @@ interface Hash {
   digest: () => Uint8Array;
 }
 
-function rotr32(x: number, n: number): number {
+function rotr32(x: number, n: number) {
   return ((x << (32 - n)) | (x >>> n)) >>> 0;
 }
 
-export function rotl32(x: number, n: number): number {
+export function rotl32(x: number, n: number) {
   return ((x << n) | (x >>> (32 - n))) >>> 0;
 }
 
 class BigEndian implements ByteOrder {
-  public uint8(data: Uint8Array, offset: number): number {
+  public uint8(data: Uint8Array, offset: number) {
     if (data.byteLength < offset + 1) {
       throw new TypeError("Insufficient bytes");
     }
     return data[offset];
   }
 
-  public uint16(data: Uint8Array, offset: number): number {
+  public uint16(data: Uint8Array, offset: number) {
     if (data.byteLength < offset + 2) {
       throw new TypeError("Insufficient bytes");
     }
     return (data[offset] << 8) | data[offset + 1];
   }
 
-  public uint32(data: Uint8Array, offset: number): number {
+  public uint32(data: Uint8Array, offset: number) {
     if (data.byteLength < offset + 4) {
       throw new TypeError("Insufficient bytes");
     }
@@ -50,7 +50,7 @@ class BigEndian implements ByteOrder {
     return result;
   }
 
-  public putUint8(target: Uint8Array, value: number, offset: number): void {
+  public putUint8(target: Uint8Array, value: number, offset: number) {
     if (target.length < offset + 1) {
       throw new TypeError("Not enough space");
     }
@@ -60,7 +60,7 @@ class BigEndian implements ByteOrder {
     target[offset] = value;
   }
 
-  public putUint16(target: Uint8Array, value: number, offset: number): void {
+  public putUint16(target: Uint8Array, value: number, offset: number) {
     if (target.length < offset + 2) {
       throw new TypeError("Not enough space");
     }
@@ -71,7 +71,7 @@ class BigEndian implements ByteOrder {
     target[offset + 1] = value & 0xff;
   }
 
-  public putUint32(target: Uint8Array, value: number, offset: number): void {
+  public putUint32(target: Uint8Array, value: number, offset: number) {
     if (target.length < offset + 4) {
       throw new TypeError("Not enough space");
     }
@@ -83,7 +83,7 @@ class BigEndian implements ByteOrder {
     }
   }
 
-  public putUint64(target: Uint8Array, value: bigint, offset: number): void {
+  public putUint64(target: Uint8Array, value: bigint, offset: number) {
     if (target.length < offset + 8) {
       throw new TypeError("Not enough space");
     }
@@ -122,7 +122,7 @@ class SHA256 implements Hash {
   private l = 0n;
   private w = new Uint32Array(64);
 
-  public update(data: Uint8Array): void {
+  public update(data: Uint8Array) {
     this.l += BigInt(data.byteLength) * 8n;
     if (this.currentBlockSize + data.byteLength < 64) {
       this.blocks.set(data, this.currentBlockSize);
@@ -150,7 +150,7 @@ class SHA256 implements Hash {
     }
   }
 
-  public digest(): Uint8Array {
+  public digest() {
     this.blocks[this.currentBlockSize] = 0x80;
     this.currentBlockSize += 1;
     if (64 - this.currentBlockSize < 8) {
@@ -168,7 +168,7 @@ class SHA256 implements Hash {
     return result;
   }
 
-  private process(): void {
+  private process() {
     for (let t = 0; t < 16; t++) {
       this.w[t] =
         ((this.blocks[t * 4] << 24) |
@@ -237,7 +237,7 @@ class SHA1 implements Hash {
   private l = 0;
   private w = new Uint32Array(80);
 
-  public update(data: Uint8Array): void {
+  public update(data: Uint8Array) {
     this.l += data.byteLength * 8;
     if (this.currentBlockSize + data.byteLength < 64) {
       this.blocks.set(data, this.currentBlockSize);
@@ -265,7 +265,7 @@ class SHA1 implements Hash {
     }
   }
 
-  public digest(): Uint8Array {
+  public digest() {
     this.blocks[this.currentBlockSize] = 0x80;
     this.currentBlockSize += 1;
     if (64 - this.currentBlockSize < 8) {
@@ -283,7 +283,7 @@ class SHA1 implements Hash {
     return result;
   }
 
-  private process(): void {
+  private process() {
     for (let t = 0; t < 16; t++) {
       this.w[t] =
         ((this.blocks[t * 4] << 24) |
@@ -347,13 +347,13 @@ const K = new Uint32Array([
   0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-export function sha256(data: Uint8Array): Uint8Array {
+export function sha256(data: Uint8Array) {
   const hash = new SHA256();
   hash.update(data);
   return hash.digest();
 }
 
-export function sha1(data: Uint8Array): Uint8Array {
+export function sha1(data: Uint8Array) {
   const hash = new SHA1();
   hash.update(data);
   return hash.digest();

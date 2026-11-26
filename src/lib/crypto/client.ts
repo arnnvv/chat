@@ -42,17 +42,17 @@ export interface DecryptConversationMessageInput {
   contact: SafeUserWithDevices;
 }
 
-function randomUint32(): number {
+function randomUint32() {
   return globalThis.crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 }
 
-export function generateKeyId(): number {
+export function generateKeyId() {
   // PostgreSQL `integer` is signed 32-bit, so keep random key IDs in int31 range.
   const keyId = randomUint32() & 0x7fffffff;
   return keyId === 0 ? 1 : keyId;
 }
 
-async function getOwnDeviceId(): Promise<number> {
+async function getOwnDeviceId() {
   const ownDeviceId = await cryptoStore.getDeviceId();
   if (!ownDeviceId) {
     throw new Error("This device has not been configured for encryption.");
@@ -103,7 +103,7 @@ function isLegacyPayload(value: unknown): value is LegacyMessagePayload {
   );
 }
 
-function decodeTransportKey(value: string): Uint8Array {
+function decodeTransportKey(value: string) {
   return decodeBase64(value);
 }
 
@@ -113,7 +113,7 @@ async function decryptLegacyConversationMessage(
   currentUserId: number,
   contact: SafeUserWithDevices,
   ownDeviceId: number,
-): Promise<string> {
+) {
   const ownPrivateKey = await cryptoStore.getKey("privateKey");
   if (!ownPrivateKey) {
     throw new Error("Legacy private key is not available on this device.");
@@ -161,9 +161,7 @@ async function decryptLegacyConversationMessage(
   return decryptMessage(sharedKey, ciphertext);
 }
 
-async function buildSharedSecretFromX3DH(
-  transport: X3DHTransportData,
-): Promise<Uint8Array> {
+async function buildSharedSecretFromX3DH(transport: X3DHTransportData) {
   const identityKeys = await sessionStore.getIdentityKeys();
   if (!identityKeys) {
     throw new Error("Identity keys are not available on this device.");
@@ -199,7 +197,7 @@ async function buildSharedSecretFromX3DH(
 async function decryptRatchetConversationMessage(
   message: Message,
   ownDeviceId: number,
-): Promise<string> {
+) {
   const payload = parseStoredMessagePayload(message.content);
   if (!payload || !isRatchetMessagePayload(payload)) {
     throw new Error("Invalid ratchet message payload.");
@@ -274,7 +272,7 @@ export async function cachePlaintextForMessage(
   messageId: number,
   plaintext: string,
   protocolVersion: number,
-): Promise<void> {
+) {
   const ownDeviceId = await getOwnDeviceId();
   await sessionStore.cachePlaintext(
     messageId,
@@ -287,7 +285,7 @@ export async function cachePlaintextForMessage(
 export async function refillOneTimePreKeysIfNeeded(
   deviceId: number,
   knownCount?: number,
-): Promise<void> {
+) {
   const existingCount =
     knownCount ?? (await sessionStore.countOneTimePreKeys());
   if (existingCount >= OPK_REFILL_THRESHOLD) {
@@ -313,7 +311,7 @@ export async function refillOneTimePreKeysIfNeeded(
 export async function rotateSignedPreKeyIfNeeded(
   deviceId: number,
   createdAt: Date | number | string | null | undefined,
-): Promise<void> {
+) {
   if (!createdAt) {
     return;
   }
@@ -372,7 +370,7 @@ export async function rotateSignedPreKeyIfNeeded(
 
 export async function decryptConversationMessage(
   input: DecryptConversationMessageInput,
-): Promise<string> {
+) {
   const ownDeviceId = await getOwnDeviceId();
   const cached = await sessionStore.getCachedPlaintext(
     input.message.id,
@@ -411,10 +409,10 @@ export async function decryptConversationMessage(
   return plaintext;
 }
 
-export function encodePlaintext(plaintext: string): Uint8Array {
+export function encodePlaintext(plaintext: string) {
   return encoder.encode(plaintext);
 }
 
-export function decodePlaintext(plaintext: Uint8Array): string {
+export function decodePlaintext(plaintext: Uint8Array) {
   return decoder.decode(plaintext);
 }

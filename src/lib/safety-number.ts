@@ -4,7 +4,7 @@ import { sha256 } from "./sha";
 export async function generateSafetyNumber(
   myPublicKeys: string[],
   theirPublicKeys: string[],
-): Promise<string> {
+) {
   const allKeys = [...myPublicKeys, ...theirPublicKeys].filter(
     (key): key is string => typeof key === "string" && key.length > 0,
   );

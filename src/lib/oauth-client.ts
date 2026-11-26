@@ -13,9 +13,7 @@ export enum CodeChallengeMethod {
   Plain = 1,
 }
 
-export async function createS256CodeChallenge(
-  codeVerifier: string,
-): Promise<string> {
+export async function createS256CodeChallenge(codeVerifier: string) {
   const codeChallengeBytes = sha256(new TextEncoder().encode(codeVerifier));
   return encodeBase64urlNoPadding(codeChallengeBytes);
 }
@@ -119,10 +117,7 @@ export class OAuth2Client {
     return tokens;
   }
 
-  public async revokeToken(
-    tokenRevocationEndpoint: string,
-    token: string,
-  ): Promise<void> {
+  public async revokeToken(tokenRevocationEndpoint: string, token: string) {
     const body = new URLSearchParams();
     body.set("token", token);
     if (this.clientPassword === null) {

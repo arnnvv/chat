@@ -20,17 +20,17 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { generateKeyId, generateOneTimePreKeyBatch } from "@/lib/crypto/client";
 import {
   ed25519Sign,
   generateEd25519KeyPair,
   generateX25519KeyPair,
 } from "@/lib/crypto/primitives";
-import { generateKeyId, generateOneTimePreKeyBatch } from "@/lib/crypto/client";
 import { sessionStore } from "@/lib/crypto/session-store";
 import { cryptoStore } from "@/lib/crypto-store";
 import { encodeBase64 } from "@/lib/encoding";
 
-export default function SetupDevicePage(): JSX.Element {
+export default function SetupDevicePage() {
   const router = useRouter();
   const [deviceName, setDeviceName] = useState("");
   const [isPending, startTransition] = useTransition();

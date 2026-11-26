@@ -26,7 +26,7 @@ export default function ChatInterface({
   sessionUser,
   initialMessages,
   initialUnverifiedDevices,
-}: ChatInterfaceProps): JSX.Element {
+}: ChatInterfaceProps) {
   const [unverifiedDevices, setUnverifiedDevices] = useState(
     initialUnverifiedDevices,
   );

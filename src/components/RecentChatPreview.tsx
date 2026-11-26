@@ -14,7 +14,7 @@ export const RecentChatPreview = ({
   lastMessage: Message;
   sessionUser: UserWithDevices;
   friend: UserWithDevices;
-}): JSX.Element => {
+}) => {
   const [previewText, setPreviewText] = useState<string | JSX.Element>(
     "Loading message...",
   );

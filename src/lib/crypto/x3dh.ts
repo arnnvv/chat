@@ -25,7 +25,7 @@ export interface X3DHResult {
   usedOneTimePreKeyId?: number;
 }
 
-function deriveSharedSecret(dhParts: Uint8Array[]): Uint8Array {
+function deriveSharedSecret(dhParts: Uint8Array[]) {
   return hkdfDerive(concat(...dhParts), ZERO_SALT, "X3DH", 32);
 }
 
@@ -71,7 +71,7 @@ export async function respondX3DH(
   ownOneTimePreKeyPrivate: Uint8Array | null,
   remoteIdentityDHPublic: Uint8Array,
   remoteEphemeralPublic: Uint8Array,
-): Promise<Uint8Array> {
+) {
   const dhParts = [
     x25519DH(ownSignedPreKeyPrivate, remoteIdentityDHPublic),
     x25519DH(ownIdentityDHPrivate, remoteEphemeralPublic),

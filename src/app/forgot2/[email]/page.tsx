@@ -8,7 +8,7 @@ export default async function Page(props: {
   params: Promise<{
     email: string;
   }>;
-}): Promise<JSX.Element | undefined> {
+}) {
   if (!globalGETRateLimit()) return;
   const params = await props.params;
   const { session } = await getCurrentSession();

@@ -1,4 +1,3 @@
-import { decodeBase64, encodeBase64 } from "../encoding";
 import {
   CONFIG_STORE_NAME,
   getCryptoDB,
@@ -10,6 +9,7 @@ import {
   SIGNED_PREKEY_STORE_NAME,
   SKIPPED_MESSAGE_KEY_STORE_NAME,
 } from "../crypto-store";
+import { decodeBase64, encodeBase64 } from "../encoding";
 import type { RatchetSession, SkippedMessageKey } from "./double-ratchet";
 import type { KeyPair } from "./primitives";
 
@@ -165,7 +165,7 @@ async function getAllSkippedKeys(
   );
 }
 
-async function clearStore(storeName: string): Promise<void> {
+async function clearStore(storeName: string) {
   const db = await getCryptoDB();
   const transaction = db.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).clear();
@@ -173,10 +173,7 @@ async function clearStore(storeName: string): Promise<void> {
 }
 
 export const sessionStore = {
-  saveIdentityKeys: async (
-    signingKeyPair: KeyPair,
-    dhKeyPair: KeyPair,
-  ): Promise<void> => {
+  saveIdentityKeys: async (signingKeyPair: KeyPair, dhKeyPair: KeyPair) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(IDENTITY_KEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(IDENTITY_KEY_STORE_NAME);
@@ -220,7 +217,7 @@ export const sessionStore = {
       createdAt?: number;
       isActive?: boolean;
     },
-  ): Promise<void> => {
+  ) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
@@ -262,7 +259,7 @@ export const sessionStore = {
     };
   },
 
-  markSignedPreKeyInactive: async (id: number): Promise<void> => {
+  markSignedPreKeyInactive: async (id: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
@@ -305,9 +302,7 @@ export const sessionStore = {
     };
   },
 
-  saveOneTimePreKeys: async (
-    keys: Array<{ id: number; keyPair: KeyPair }>,
-  ): Promise<void> => {
+  saveOneTimePreKeys: async (keys: Array<{ id: number; keyPair: KeyPair }>) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
@@ -324,7 +319,7 @@ export const sessionStore = {
 
   replaceOneTimePreKeys: async (
     keys: Array<{ id: number; keyPair: KeyPair }>,
-  ): Promise<void> => {
+  ) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
@@ -352,14 +347,14 @@ export const sessionStore = {
     return record ? deserializeKeyPair(record.keyPair) : null;
   },
 
-  deleteOneTimePreKey: async (id: number): Promise<void> => {
+  deleteOneTimePreKey: async (id: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readwrite");
     transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME).delete(id);
     await waitForTransaction(transaction);
   },
 
-  countOneTimePreKeys: async (): Promise<number> => {
+  countOneTimePreKeys: async () => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readonly");
     const count = await waitForRequest(
@@ -369,10 +364,7 @@ export const sessionStore = {
     return count;
   },
 
-  saveSession: async (
-    remoteDeviceId: number,
-    session: RatchetSession,
-  ): Promise<void> => {
+  saveSession: async (remoteDeviceId: number, session: RatchetSession) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(
       [RATCHET_SESSION_STORE_NAME, SKIPPED_MESSAGE_KEY_STORE_NAME],
@@ -424,7 +416,7 @@ export const sessionStore = {
     return deserializeSession(record, skippedKeys);
   },
 
-  deleteSession: async (remoteDeviceId: number): Promise<void> => {
+  deleteSession: async (remoteDeviceId: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(
       [RATCHET_SESSION_STORE_NAME, SKIPPED_MESSAGE_KEY_STORE_NAME],
@@ -444,7 +436,7 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
-  hasSession: async (remoteDeviceId: number): Promise<boolean> => {
+  hasSession: async (remoteDeviceId: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readonly");
     const count = await waitForRequest(
@@ -459,7 +451,7 @@ export const sessionStore = {
     deviceId: number,
     plaintext: string,
     protocolVersion: number,
-  ): Promise<void> => {
+  ) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readwrite");
     transaction.objectStore(MESSAGE_CACHE_STORE_NAME).put({
@@ -496,7 +488,7 @@ export const sessionStore = {
     };
   },
 
-  clearAll: async (): Promise<void> => {
+  clearAll: async () => {
     await Promise.all([
       clearStore(KEY_STORE_NAME),
       clearStore(CONFIG_STORE_NAME),
