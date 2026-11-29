@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
+
 import { eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
+
 import type { Services } from "@/context";
 import { rateLimits, sessions, type User, users } from "@/db/schema";
 
@@ -18,8 +20,7 @@ export function fail(
   throw new HTTPException(status, { message });
 }
 
-export const sha256Hex = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
+export const sha256Hex = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export const randomToken = () => randomBytes(32).toString("base64url");
 
@@ -38,9 +39,7 @@ export function text(value: unknown, label: string, max = 255): string {
 
 export function email(value: unknown) {
   const address = text(value, "Email").trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
-    ? address
-    : fail(400, "Invalid email");
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : fail(400, "Invalid email");
 }
 
 export function id(value: unknown): number {
@@ -54,12 +53,7 @@ export function id(value: unknown): number {
 }
 
 /** Fixed-window limit in the database, so it holds across instances. */
-export async function limit(
-  services: Services,
-  key: string,
-  max: number,
-  seconds: number,
-) {
+export async function limit(services: Services, key: string, max: number, seconds: number) {
   const [row] = await services.db
     .insert(rateLimits)
     .values({
@@ -84,8 +78,7 @@ export async function limit(
 export const clientIp = (c: Ctx) => c.req.header("x-real-ip") ?? "local";
 
 // The __Host- prefix stops any other subdomain from setting this cookie.
-const cookieName = (c: Ctx) =>
-  c.get("services").config.secure ? "__Host-session" : "session";
+const cookieName = (c: Ctx) => (c.get("services").config.secure ? "__Host-session" : "session");
 
 export const cookieOptions = (c: Ctx) =>
   ({
@@ -142,10 +135,7 @@ export async function currentUser(c: Ctx): Promise<User | null> {
   }
   if (remaining < SESSION_MS / 2) {
     const expiresAt = new Date(Date.now() + SESSION_MS);
-    await db
-      .update(sessions)
-      .set({ expiresAt })
-      .where(eq(sessions.id, sessionId));
+    await db.update(sessions).set({ expiresAt }).where(eq(sessions.id, sessionId));
     setCookie(c, cookieName(c), token, {
       ...cookieOptions(c),
       expires: expiresAt,

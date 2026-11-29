@@ -1,10 +1,8 @@
-const base64urlAlphabet =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const base64urlAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const base32LowerCaseAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
 const base32UpperCaseAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const alphabetLowerCase = "0123456789abcdef";
-const base64Alphabet =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const base64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 const base64urlDecodeMap = {
   "0": 52,
@@ -150,11 +148,7 @@ enum DecodingPadding {
   Ignore = 1,
 }
 
-function encodeBase32_internal(
-  bytes: Uint8Array,
-  alphabet: string,
-  padding: EncodingPadding,
-) {
+function encodeBase32_internal(bytes: Uint8Array, alphabet: string, padding: EncodingPadding) {
   let result = "";
   for (let i = 0; i < bytes.byteLength; i += 5) {
     let buffer = 0n;
@@ -169,12 +163,10 @@ function encodeBase32_internal(
     }
     for (let j = 0; j < 8; j++) {
       if (bufferBitSize >= 5) {
-        result +=
-          alphabet[Number((buffer >> BigInt(bufferBitSize - 5)) & 0x1fn)];
+        result += alphabet[Number((buffer >> BigInt(bufferBitSize - 5)) & 0x1fn)];
         bufferBitSize -= 5;
       } else if (bufferBitSize > 0) {
-        result +=
-          alphabet[Number((buffer << BigInt(6 - bufferBitSize)) & 0x3fn)];
+        result += alphabet[Number((buffer << BigInt(6 - bufferBitSize)) & 0x3fn)];
         bufferBitSize = 0;
       } else if (padding === EncodingPadding.Include) {
         result += "=";
@@ -184,11 +176,7 @@ function encodeBase32_internal(
   return result;
 }
 
-function encodeBase64_internal(
-  bytes: Uint8Array,
-  alphabet: string,
-  padding: EncodingPadding,
-) {
+function encodeBase64_internal(bytes: Uint8Array, alphabet: string, padding: EncodingPadding) {
   let result = "";
   for (let i = 0; i < bytes.byteLength; i += 3) {
     let buffer = 0;
@@ -268,11 +256,7 @@ export function encodeBase64urlNoPadding(bytes: Uint8Array) {
 }
 
 export function encodeBase32LowerCaseNoPadding(bytes: Uint8Array) {
-  return encodeBase32_internal(
-    bytes,
-    base32LowerCaseAlphabet,
-    EncodingPadding.None,
-  );
+  return encodeBase32_internal(bytes, base32LowerCaseAlphabet, EncodingPadding.None);
 }
 
 export function encodeHexLowerCase(data: Uint8Array) {
@@ -289,25 +273,13 @@ export function encodeBase64(bytes: Uint8Array) {
 }
 
 export function decodeBase64(encoded: string) {
-  return decodeBase64_internal(
-    encoded,
-    base64DecodeMap,
-    DecodingPadding.Ignore,
-  );
+  return decodeBase64_internal(encoded, base64DecodeMap, DecodingPadding.Ignore);
 }
 
 export function decodeBase64urlIgnorePadding(encoded: string) {
-  return decodeBase64_internal(
-    encoded,
-    base64urlDecodeMap,
-    DecodingPadding.Ignore,
-  );
+  return decodeBase64_internal(encoded, base64urlDecodeMap, DecodingPadding.Ignore);
 }
 
 export function encodeBase32UpperCaseNoPadding(bytes: Uint8Array) {
-  return encodeBase32_internal(
-    bytes,
-    base32UpperCaseAlphabet,
-    EncodingPadding.None,
-  );
+  return encodeBase32_internal(bytes, base32UpperCaseAlphabet, EncodingPadding.None);
 }

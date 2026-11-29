@@ -14,25 +14,17 @@ import {
   type JSX,
   type RefAttributes,
 } from "react";
+
 import { cn } from "@/lib/utils";
 
-export const Avatar = forwardRef<
-  ComponentRef<typeof Root>,
-  ComponentPropsWithoutRef<typeof Root>
->(
+export const Avatar = forwardRef<ComponentRef<typeof Root>, ComponentPropsWithoutRef<typeof Root>>(
   (
-    {
-      className,
-      ...props
-    }: Omit<AvatarProps & RefAttributes<HTMLSpanElement>, "ref">,
+    { className, ...props }: Omit<AvatarProps & RefAttributes<HTMLSpanElement>, "ref">,
     ref: ForwardedRef<HTMLSpanElement>,
   ): JSX.Element => (
     <Root
       ref={ref}
-      className={cn(
-        "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full",
-        className,
-      )}
+      className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
       {...props}
     />
   ),
@@ -44,18 +36,10 @@ export const AvatarImage = forwardRef<
   ComponentPropsWithoutRef<typeof Image>
 >(
   (
-    {
-      className,
-      ...props
-    }: Omit<AvatarImageProps & RefAttributes<HTMLImageElement>, "ref">,
+    { className, ...props }: Omit<AvatarImageProps & RefAttributes<HTMLImageElement>, "ref">,
     ref: ForwardedRef<HTMLImageElement>,
   ): JSX.Element => (
-    <Image
-      ref={ref}
-      alt=""
-      className={cn("aspect-square h-full w-full", className)}
-      {...props}
-    />
+    <Image ref={ref} alt="" className={cn("aspect-square h-full w-full", className)} {...props} />
   ),
 );
 AvatarImage.displayName = Image.displayName;
@@ -65,10 +49,7 @@ export const AvatarFallback = forwardRef<
   ComponentPropsWithoutRef<typeof Fallback>
 >(
   (
-    {
-      className,
-      ...props
-    }: Omit<AvatarFallbackProps & RefAttributes<HTMLSpanElement>, "ref">,
+    { className, ...props }: Omit<AvatarFallbackProps & RefAttributes<HTMLSpanElement>, "ref">,
     ref: ForwardedRef<HTMLSpanElement>,
   ): JSX.Element => (
     <Fallback

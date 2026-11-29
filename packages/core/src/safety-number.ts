@@ -32,9 +32,7 @@ function digitGroups(digest: Uint8Array, groups: number) {
 
 /** Devices that can take part in encrypted messaging, sorted by id. */
 export function capableDevices(devices: PublicDeviceInfo[]) {
-  return devices
-    .filter((device) => deviceKeys(device) !== null)
-    .sort((a, b) => a.id - b.id);
+  return devices.filter((device) => deviceKeys(device) !== null).sort((a, b) => a.id - b.id);
 }
 
 /**
@@ -52,16 +50,13 @@ export function safetyNumberParties(
     own: {
       userId: ownUserId,
       devices: capableDevices(devices.own).filter(
-        (device) =>
-          device.userId === ownUserId && isUsable(trustStateFor(device, trust)),
+        (device) => device.userId === ownUserId && isUsable(trustStateFor(device, trust)),
       ),
       passkey: trust.passkeys.get(ownUserId)?.publicKey,
     },
     contact: {
       userId: contactId,
-      devices: capableDevices(devices.contact).filter(
-        (device) => device.userId === contactId,
-      ),
+      devices: capableDevices(devices.contact).filter((device) => device.userId === contactId),
       passkey: trust.passkeys.get(contactId)?.publicKey,
     },
   };
@@ -71,10 +66,7 @@ export function safetyNumberParties(
  * A 60-digit number covering both users and both identity keys (Ed25519 and
  * X25519) of every device in the comparison.
  */
-export function generateSafetyNumber(
-  partyA: SafetyNumberParty,
-  partyB: SafetyNumberParty,
-) {
+export function generateSafetyNumber(partyA: SafetyNumberParty, partyB: SafetyNumberParty) {
   const lines = ["chat/safety-number/v2"];
   for (const party of [partyA, partyB].sort((a, b) => a.userId - b.userId)) {
     lines.push(`user:${party.userId}`);
@@ -90,9 +82,7 @@ export function generateSafetyNumber(
       if (!keys || (passkey && certifyingPasskey(device) === passkey)) {
         continue;
       }
-      lines.push(
-        `device:${device.id}:${keys.identitySigningKey}:${keys.identityDHKey}`,
-      );
+      lines.push(`device:${device.id}:${keys.identitySigningKey}:${keys.identityDHKey}`);
     }
   }
 
@@ -106,9 +96,7 @@ export function deviceFingerprint(device: PublicDeviceInfo) {
     return null;
   }
   const digest = sha512(
-    encoder.encode(
-      `chat/device-fingerprint/v1\n${keys.identitySigningKey}:${keys.identityDHKey}`,
-    ),
+    encoder.encode(`chat/device-fingerprint/v1\n${keys.identitySigningKey}:${keys.identityDHKey}`),
   );
   return digitGroups(digest, 4);
 }

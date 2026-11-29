@@ -22,9 +22,7 @@ const MAGIC = encoder.encode("\0chat/message/v3\n");
 const PADDING_BLOCK = 256;
 
 function hasMagic(bytes: Uint8Array) {
-  return (
-    bytes.length >= MAGIC.length && MAGIC.every((byte, i) => bytes[i] === byte)
-  );
+  return bytes.length >= MAGIC.length && MAGIC.every((byte, i) => bytes[i] === byte);
 }
 
 /** Layout: magic, uint32 length, JSON, zeros up to a multiple of 256 bytes. */
@@ -55,9 +53,7 @@ export function openEnvelope(
   if (bytes.length < start) {
     throw new Error("Truncated message.");
   }
-  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
-    MAGIC.length,
-  );
+  const length = new DataView(bytes.buffer, bytes.byteOffset).getUint32(MAGIC.length);
   if (length > bytes.length - start) {
     throw new Error("Truncated message.");
   }
@@ -78,11 +74,7 @@ export function openEnvelope(
 }
 
 /** Ties locally stored text to one exact message, not just to a server id. */
-export function messageDigest(message: {
-  senderId: number;
-  recipientId: number;
-  content: string;
-}) {
+export function messageDigest(message: { senderId: number; recipientId: number; content: string }) {
   return encodeBase64(
     sha256(
       encoder.encode(

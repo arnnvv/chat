@@ -1,4 +1,5 @@
 import { AtSign } from "lucide-react";
+
 import { changeUsernameAction } from "@/actions";
 import { AuthFormComponent } from "@/components/AuthFormComponent";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,7 @@ export function GetUsernamePage() {
           <div className="text-center space-y-2 mb-6">
             <h1 className="text-3xl font-bold text-black">Set Your Username</h1>
             <p className="text-sm text-black">
-              Choose a unique username. Shouldn&apos;t start with google- or
-              github-
+              Choose a unique username. Shouldn&apos;t start with google- or github-
             </p>
           </div>
           <div className="space-y-4">

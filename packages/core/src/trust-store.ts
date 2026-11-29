@@ -34,12 +34,7 @@ export interface TrustedDevice {
  * verified: safety number compared. trusted: first use, not compared.
  * new: no key stored yet. changed: differs from the stored key.
  */
-export type DeviceTrustState =
-  | "verified"
-  | "trusted"
-  | "new"
-  | "changed"
-  | "unsupported";
+export type DeviceTrustState = "verified" | "trusted" | "new" | "changed" | "unsupported";
 
 /** A user's passkey as this browser remembers it. */
 export interface TrustedPasskey {
@@ -102,19 +97,10 @@ export function certifyingPasskey(device: PublicDeviceInfo) {
   const keys = deviceKeys(device);
   const certificate = parseCertificate(device.passkeyCertificate);
   const relyingParty = currentRelyingParty();
-  if (
-    !keys ||
-    !certificate ||
-    "deviceSignature" in certificate ||
-    !relyingParty
-  ) {
+  if (!keys || !certificate || "deviceSignature" in certificate || !relyingParty) {
     return null;
   }
-  return verifyCertificate(
-    certificate,
-    { userId: device.userId, ...keys },
-    relyingParty,
-  )
+  return verifyCertificate(certificate, { userId: device.userId, ...keys }, relyingParty)
     ? certificate.passkeyPublicKey
     : null;
 }
@@ -146,14 +132,9 @@ export function passkeyOf(devices: PublicDeviceInfo[]) {
   return introducedPasskey(devices)?.publicKey ?? null;
 }
 
-function toPin(
-  device: PublicDeviceInfo,
-  verifiedAt: number | null,
-): TrustedDevice | null {
+function toPin(device: PublicDeviceInfo, verifiedAt: number | null): TrustedDevice | null {
   const keys = deviceKeys(device);
-  return keys
-    ? { deviceId: device.id, userId: device.userId, ...keys, verifiedAt }
-    : null;
+  return keys ? { deviceId: device.id, userId: device.userId, ...keys, verifiedAt } : null;
 }
 
 /**
@@ -204,9 +185,7 @@ export const trustStore = {
         if (existing?.own) {
           continue;
         }
-        const publicKey = passkeyOf(
-          devices.filter((device) => device.userId === userId),
-        );
+        const publicKey = passkeyOf(devices.filter((device) => device.userId === userId));
         if (publicKey) {
           stores.passkeys.put({ userId, publicKey, verifiedAt, own: false });
         }
@@ -275,9 +254,7 @@ export const trustStore = {
         const introduced = introducedPasskey(
           firstUse
             ? theirs
-            : theirs.filter(
-                (device) => isPinned(device) && vouchedPasskey(device) !== null,
-              ),
+            : theirs.filter((device) => isPinned(device) && vouchedPasskey(device) !== null),
         );
         if (introduced) {
           introducerId = introduced.device.id;
@@ -293,12 +270,8 @@ export const trustStore = {
 
       const usedIds = new Set(pins.map((pin) => pin.deviceId));
       for (const device of theirs) {
-        const signed =
-          passkey !== undefined &&
-          certifyingPasskey(device) === passkey.publicKey;
-        const allowed = passkey
-          ? signed || (firstUse && device.id === introducerId)
-          : firstUse;
+        const signed = passkey !== undefined && certifyingPasskey(device) === passkey.publicKey;
+        const allowed = passkey ? signed || (firstUse && device.id === introducerId) : firstUse;
         if (usedIds.has(device.id) || !allowed) {
           continue;
         }
@@ -324,15 +297,9 @@ export const trustStore = {
       const known = new Set(pins.map((pin) => pin.deviceId));
       for (const device of devices) {
         const passkey = passkeys.find(
-          (entry) =>
-            entry.userId === device.userId &&
-            (entry.own || entry.verifiedAt !== null),
+          (entry) => entry.userId === device.userId && (entry.own || entry.verifiedAt !== null),
         );
-        if (
-          !passkey ||
-          known.has(device.id) ||
-          certifyingPasskey(device) !== passkey.publicKey
-        ) {
+        if (!passkey || known.has(device.id) || certifyingPasskey(device) !== passkey.publicKey) {
           continue;
         }
         const pin = toPin(device, passkey.verifiedAt);
@@ -379,18 +346,14 @@ export async function loadTrustContext(): Promise<TrustContext> {
   );
   const [pins, passkeys] = await Promise.all([
     readAll<TrustedDevice>(transaction.objectStore(TRUSTED_DEVICE_STORE_NAME)),
-    readAll<TrustedPasskey>(
-      transaction.objectStore(TRUSTED_PASSKEY_STORE_NAME),
-    ),
+    readAll<TrustedPasskey>(transaction.objectStore(TRUSTED_PASSKEY_STORE_NAME)),
   ]);
   const [storedDeviceId, identityKeys] = await Promise.all([
     cryptoStore.getDeviceId(),
     sessionStore.getIdentityKeys(),
   ]);
 
-  const parsedDeviceId = storedDeviceId
-    ? Number.parseInt(storedDeviceId, 10)
-    : Number.NaN;
+  const parsedDeviceId = storedDeviceId ? Number.parseInt(storedDeviceId, 10) : Number.NaN;
 
   return {
     pins: new Map(pins.map((pin) => [pin.deviceId, pin])),
@@ -398,9 +361,7 @@ export async function loadTrustContext(): Promise<TrustContext> {
     ownDeviceId: Number.isInteger(parsedDeviceId) ? parsedDeviceId : null,
     ownIdentity: identityKeys
       ? {
-          identitySigningKey: encodeBase64(
-            identityKeys.signingKeyPair.publicKey,
-          ),
+          identitySigningKey: encodeBase64(identityKeys.signingKeyPair.publicKey),
           identityDHKey: encodeBase64(identityKeys.dhKeyPair.publicKey),
         }
       : null,
@@ -411,10 +372,7 @@ export function isUsable(state: DeviceTrustState) {
   return state === "verified" || state === "trusted";
 }
 
-export function trustStateFor(
-  device: PublicDeviceInfo,
-  context: TrustContext,
-): DeviceTrustState {
+export function trustStateFor(device: PublicDeviceInfo, context: TrustContext): DeviceTrustState {
   const keys = deviceKeys(device);
   if (!keys) {
     return "unsupported";

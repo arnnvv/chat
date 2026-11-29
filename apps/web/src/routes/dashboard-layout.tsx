@@ -2,6 +2,7 @@ import "react-loading-skeleton/dist/skeleton.css";
 import type { SafeUser } from "@chat/core/types";
 import { type ReactNode, useEffect } from "react";
 import Skeleton from "react-loading-skeleton";
+
 import { startChat, useChat } from "@/chat";
 import { DeviceSetupCheck } from "@/components/DeviceSetupCheck";
 import { FriendRequestSidebarOption } from "@/components/FriendRequestSidebarOption";
@@ -14,13 +15,7 @@ const sidebarNav: { id: number; name: string; href: string; Icon: Icon }[] = [
   { id: 1, name: "Add friend", href: "/dashboard/add", Icon: "UserPlus" },
 ];
 
-export function DashboardLayout({
-  user,
-  children,
-}: {
-  user: SafeUser;
-  children: ReactNode;
-}) {
+export function DashboardLayout({ user, children }: { user: SafeUser; children: ReactNode }) {
   useEffect(() => startChat(user), [user]);
   const { friends, loaded } = useChat();
 
@@ -39,18 +34,14 @@ export function DashboardLayout({
               ) : (
                 friends.length > 0 && (
                   <>
-                    <div className="text-xs font-semibold leading-6 text-gray-400">
-                      Chats
-                    </div>
+                    <div className="text-xs font-semibold leading-6 text-gray-400">Chats</div>
                     <SidebarChatList sessionId={user.id} />
                   </>
                 )
               )}
             </li>
             <li>
-              <div className="text-xs font-semibold leading-6 text-gray-400">
-                Overview
-              </div>
+              <div className="text-xs font-semibold leading-6 text-gray-400">Overview</div>
               <ul className="-mx-2 mt-2 space-y-1">
                 {sidebarNav.map((opn) => {
                   const Icon = Icons[opn.Icon];
@@ -72,11 +63,7 @@ export function DashboardLayout({
                   {loaded ? (
                     <FriendRequestSidebarOption />
                   ) : (
-                    <Skeleton
-                      height={36}
-                      width={200}
-                      containerClassName="flex-1"
-                    />
+                    <Skeleton height={36} width={200} containerClassName="flex-1" />
                   )}
                 </li>
               </ul>
@@ -88,9 +75,7 @@ export function DashboardLayout({
         </nav>
       </div>
       <DeviceSetupCheck user={user}>
-        <aside className="max-h-screen container py-16 md:py-12 w-full">
-          {children}
-        </aside>
+        <aside className="max-h-screen container py-16 md:py-12 w-full">{children}</aside>
       </DeviceSetupCheck>
     </div>
   );

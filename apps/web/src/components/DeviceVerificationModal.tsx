@@ -15,6 +15,7 @@ import type { PublicDeviceInfo, SafeUser } from "@chat/core/types";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+
 import { Button } from "@/components/ui/button";
 
 interface DeviceVerificationModalProps {
@@ -63,9 +64,7 @@ function DeviceList({
                 {device.id === trust.ownDeviceId ? " (this device)" : ""}
               </span>
               <span className="flex items-center gap-2 shrink-0">
-                <span className="font-mono text-xs">
-                  {deviceFingerprint(device)}
-                </span>
+                <span className="font-mono text-xs">{deviceFingerprint(device)}</span>
                 <span
                   className={
                     state === "changed"
@@ -124,13 +123,7 @@ export function DeviceVerificationModal({
       partnerDevices: parties.contact.devices,
       safetyNumber: generateSafetyNumber(parties.own, parties.contact),
     };
-  }, [
-    chatPartner.id,
-    contactDevices,
-    currentOwnDevices,
-    sessionUser.id,
-    trust,
-  ]);
+  }, [chatPartner.id, contactDevices, currentOwnDevices, sessionUser.id, trust]);
 
   const handleApprove = async (device: PublicDeviceInfo) => {
     try {
@@ -151,10 +144,7 @@ export function DeviceVerificationModal({
   const handleAccept = async () => {
     setIsPending(true);
     try {
-      await trustStore.acceptWithoutVerifying(
-        chatPartner.id,
-        snapshot.partnerDevices,
-      );
+      await trustStore.acceptWithoutVerifying(chatPartner.id, snapshot.partnerDevices);
       onVerified();
     } catch {
       toast.error("Could not save this choice on this device.");
@@ -166,10 +156,7 @@ export function DeviceVerificationModal({
   const handleVerify = async () => {
     setIsPending(true);
     try {
-      await trustStore.pinDevices([
-        ...snapshot.ownDevices,
-        ...snapshot.partnerDevices,
-      ]);
+      await trustStore.pinDevices([...snapshot.ownDevices, ...snapshot.partnerDevices]);
       toast.success("Devices verified on this browser.");
       onVerified();
     } catch {
@@ -187,9 +174,9 @@ export function DeviceVerificationModal({
         </h2>
         <p className="text-gray-600 mt-2 text-sm">
           Optional: to rule out interception, compare this number with{" "}
-          <span className="font-semibold">{chatPartner.username}</span> in
-          person or on a call you trust. It covers every device of both of you,
-          so it only matches if you both see exactly the same devices and keys.
+          <span className="font-semibold">{chatPartner.username}</span> in person or on a call you
+          trust. It covers every device of both of you, so it only matches if you both see exactly
+          the same devices and keys.
         </p>
         <div className="my-4 p-4 bg-gray-100 rounded-md text-center">
           <div className="text-lg font-mono tracking-wider break-words">
@@ -213,19 +200,18 @@ export function DeviceVerificationModal({
         <p className="mt-3 text-xs text-gray-500">
           {hasUnapprovedOwnDevice ? (
             <>
-              Approve a device under &ldquo;Your devices&rdquo; only if you own
-              it: each device shows its own code here as &ldquo;(this
-              device)&rdquo;. The number covers only the ones you approved.
+              Approve a device under &ldquo;Your devices&rdquo; only if you own it: each device
+              shows its own code here as &ldquo;(this device)&rdquo;. The number covers only the
+              ones you approved.
             </>
           ) : (
             <>
-              Check that every device under &ldquo;Your devices&rdquo; is one
-              you own: each device shows its own code here as &ldquo;(this
-              device)&rdquo;.
+              Check that every device under &ldquo;Your devices&rdquo; is one you own: each device
+              shows its own code here as &ldquo;(this device)&rdquo;.
             </>
           )}{" "}
-          Ask {chatPartner.username} to do the same for theirs. An unknown
-          device means someone may be listening in.
+          Ask {chatPartner.username} to do the same for theirs. An unknown device means someone may
+          be listening in.
         </p>
 
         <div className="mt-6 flex flex-wrap justify-end gap-3">

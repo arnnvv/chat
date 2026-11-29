@@ -7,6 +7,7 @@ import {
   useTransition,
 } from "react";
 import { toast } from "sonner";
+
 import { Spinner } from "@/components/ui/spinner";
 import { type ActionResult, isFormControl } from "@/lib/formComtrol";
 import { useRouter } from "@/lib/navigation";
@@ -40,9 +41,7 @@ export const ForgotPasswordFormComponent = ({
             },
           });
           const email = formData.get("email") as string;
-          router.push(
-            `/forgot2/${encodeURI(email).replace(/[?#/]/g, encodeURIComponent)}`,
-          );
+          router.push(`/forgot2/${encodeURI(email).replace(/[?#/]/g, encodeURIComponent)}`);
         } else if (result.message) {
           toast.error(result.message, {
             id: "error-toast",

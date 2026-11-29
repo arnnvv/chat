@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+
 import { auth } from "@/auth";
 import type { Services } from "@/context";
 import { friends } from "@/friends";
@@ -18,18 +19,12 @@ export function createApp(services: Services) {
     c.set("services", services);
     await next();
     // This origin serves data, never pages.
-    c.header(
-      "Content-Security-Policy",
-      "default-src 'none'; frame-ancestors 'none'",
-    );
+    c.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     c.header("Cache-Control", "no-store");
     if (secure) {
-      c.header(
-        "Strict-Transport-Security",
-        "max-age=63072000; includeSubDomains",
-      );
+      c.header("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
     }
   });
   app.use(

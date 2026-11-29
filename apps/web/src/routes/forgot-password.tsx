@@ -1,4 +1,5 @@
 import { ArrowLeft } from "lucide-react";
+
 import { forgotPasswordAction } from "@/actions";
 import { ForgotPasswordFormComponent } from "@/components/ForgotPasswordFormComponent";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,9 @@ export function ForgotPasswordPage() {
     <div className="flex items-center justify-center min-h-screen bg-background p-4">
       <div className="w-full max-w-md space-y-8">
         <div className="text-center">
-          <h2 className="mt-6 text-3xl font-extrabold text-black">
-            Forgot Password
-          </h2>
+          <h2 className="mt-6 text-3xl font-extrabold text-black">Forgot Password</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Enter your email address and we&apos;ll send you a link to reset
-            your password.
+            Enter your email address and we&apos;ll send you a link to reset your password.
           </p>
         </div>
         <ForgotPasswordFormComponent action={forgotPasswordAction}>

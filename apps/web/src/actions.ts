@@ -10,9 +10,7 @@ const text = (form: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
-async function attempt(
-  task: () => Promise<{ message: string }>,
-): Promise<ActionResult> {
+async function attempt(task: () => Promise<{ message: string }>): Promise<ActionResult> {
   try {
     return { success: true, message: (await task()).message };
   } catch (error) {
@@ -34,11 +32,7 @@ export const logInAction = (_: unknown, form: FormData) =>
 
 export const signUpAction = (_: unknown, form: FormData) =>
   attemptAsUser(() =>
-    api.signup(
-      text(form, "email"),
-      text(form, "username"),
-      text(form, "password"),
-    ),
+    api.signup(text(form, "email"), text(form, "username"), text(form, "password")),
   );
 
 export const signOutAction = () => attemptAsUser(api.logout);
@@ -49,25 +43,21 @@ export const changeUsernameAction = (_: unknown, form: FormData) =>
 export const uploadFile = (form: FormData) => {
   const file = form.get("file");
   return attemptAsUser(() =>
-    file instanceof File
-      ? api.setPicture(file)
-      : Promise.reject(new Error("Pick an image.")),
+    file instanceof File ? api.setPicture(file) : Promise.reject(new Error("Pick an image.")),
   );
 };
 
 const otp = (form: FormData) =>
   Array.from({ length: 8 }, (_, i) => text(form, `otp[${i}]`)).join("");
 
-export const verifyOTPAction = (form: FormData) =>
-  attemptAsUser(() => api.verifyEmail(otp(form)));
+export const verifyOTPAction = (form: FormData) => attemptAsUser(() => api.verifyEmail(otp(form)));
 
 export const resendOTPAction = () => attempt(api.resendVerification);
 
 export const forgotPasswordAction = (_: unknown, form: FormData) =>
   attempt(() => api.forgotPassword(text(form, "email")));
 
-export const resendOTPForgotPassword = (email: string) =>
-  attempt(() => api.resendReset(email));
+export const resendOTPForgotPassword = (email: string) => attempt(() => api.resendReset(email));
 
 // Proof that the code was entered. Only ever in memory, never in a URL.
 let reset: { email: string; token: string } | null = null;
@@ -101,9 +91,7 @@ export const addFriendAction = (_: unknown, form: FormData) =>
 async function answer(id: number, value: "accept" | "reject") {
   const result = await attempt(() => api.answerRequest(id, value));
   await refreshFriends();
-  return result.success
-    ? { message: result.message }
-    : { error: result.message };
+  return result.success ? { message: result.message } : { error: result.message };
 }
 
 export const acceptFriendRequest = (id: number) => answer(id, "accept");

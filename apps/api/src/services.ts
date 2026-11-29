@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+
 import { Pool } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { createTransport } from "nodemailer";
 import Pusher from "pusher";
 import { UTApi } from "uploadthing/server";
+
 import { env, loadConfig } from "@/config";
 import type { Services } from "@/context";
 import * as schema from "@/db/schema";
@@ -37,8 +39,7 @@ export function createServices(): Services {
     async publish(channel, event, data) {
       await pusher.trigger(channel, event, data);
     },
-    authorizeChannel: (socketId, channel) =>
-      pusher.authorizeChannel(socketId, channel),
+    authorizeChannel: (socketId, channel) => pusher.authorizeChannel(socketId, channel),
     async uploadImage(file) {
       const result = await uploads.uploadFiles(file);
       if (result.error) {
@@ -48,17 +49,11 @@ export function createServices(): Services {
     },
     async isPasswordBreached(password) {
       // Only the first five characters of the hash leave this server.
-      const hash = createHash("sha1")
-        .update(password)
-        .digest("hex")
-        .toUpperCase();
-      const response = await fetch(
-        `https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`,
-        { signal: AbortSignal.timeout(5000) },
-      );
-      return (
-        response.ok && (await response.text()).includes(`${hash.slice(5)}:`)
-      );
+      const hash = createHash("sha1").update(password).digest("hex").toUpperCase();
+      const response = await fetch(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      return response.ok && (await response.text()).includes(`${hash.slice(5)}:`);
     },
   };
 }

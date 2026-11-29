@@ -9,10 +9,7 @@ export function AddFriendPage() {
     <FormComponent action={addFriendAction}>
       <main className="pt-8">
         <h1 className="text-5xl font-bold mb-8">Add a friend</h1>
-        <Label
-          htmlFor="friend-email"
-          className="block text-sm font-medium leading-6 text-gray-900"
-        >
+        <Label htmlFor="friend-email" className="block text-sm font-medium leading-6 text-gray-900">
           Friend&apos;s Email
         </Label>
         <div className="mt-2 flex gap-4">

@@ -1,14 +1,9 @@
 import { queueMessage } from "@chat/core/engine";
 import type { Friend } from "@chat/core/types";
-import {
-  type ChangeEvent,
-  type KeyboardEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ChangeEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactTextareaAutosize from "react-textarea-autosize";
 import { toast } from "sonner";
+
 import { sync, takeReturned, useChat } from "@/chat";
 import { Button } from "@/components/ui/button";
 
@@ -45,9 +40,7 @@ export const ChatInput = ({
     setInput("");
     setWaiting((count) => count + 1);
     // One at a time, so messages are stored in the order they were typed.
-    const turn = queue.current.then(() =>
-      queueMessage(receiver, sessionId, trimmedInput),
-    );
+    const turn = queue.current.then(() => queueMessage(receiver, sessionId, trimmedInput));
     queue.current = turn.catch(() => undefined);
 
     try {
@@ -55,14 +48,11 @@ export const ChatInput = ({
       // Stored on this device now. Sending it goes on in the background.
       void sync().then(onSent);
     } catch (e) {
-      const errorMessage =
-        e instanceof Error ? e.message : "An unknown error occurred.";
+      const errorMessage = e instanceof Error ? e.message : "An unknown error occurred.";
       toast.error(`Failed to send message: ${errorMessage}`, {
         id: "message-error",
       });
-      setInput((current) =>
-        current ? `${trimmedInput}\n${current}` : trimmedInput,
-      );
+      setInput((current) => (current ? `${trimmedInput}\n${current}` : trimmedInput));
     } finally {
       setWaiting((count) => count - 1);
       textareaRef.current?.focus();
@@ -75,29 +65,19 @@ export const ChatInput = ({
         <ReactTextareaAutosize
           ref={textareaRef}
           onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void sendMessage();
             }
           }}
           rows={1}
           value={input}
-          onChange={(e: ChangeEvent<HTMLTextAreaElement>) =>
-            setInput(e.target.value)
-          }
+          onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setInput(e.target.value)}
           placeholder={`Message ${receiver.username}`}
           className="block w-full resize-none border-0 bg-transparent text-gray-900 placeholder:text-gray-400 focus:ring-0 sm:py-1.5 sm:text-sm sm:leading-6"
         />
 
-        <div
-          onClick={() => textareaRef.current?.focus()}
-          className="py-2"
-          aria-hidden="true"
-        >
+        <div onClick={() => textareaRef.current?.focus()} className="py-2" aria-hidden="true">
           <div className="py-px">
             <div className="h-9" />
           </div>

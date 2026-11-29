@@ -134,16 +134,12 @@ export const cryptoStore = {
 
   /** Whose keys these are, so another account can't end up using them. */
   saveOwner: async (userId: number): Promise<void> => {
-    await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) =>
-      store.put(userId, "owner"),
-    );
+    await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) => store.put(userId, "owner"));
   },
 
   getOwner: async (): Promise<number | null> => {
-    const value: unknown = await performTransaction(
-      CONFIG_STORE_NAME,
-      "readonly",
-      (store) => store.get("owner"),
+    const value: unknown = await performTransaction(CONFIG_STORE_NAME, "readonly", (store) =>
+      store.get("owner"),
     );
     return typeof value === "number" ? value : null;
   },
@@ -155,10 +151,8 @@ export const cryptoStore = {
   },
 
   getSyncCursor: async (): Promise<number> => {
-    const value: unknown = await performTransaction(
-      CONFIG_STORE_NAME,
-      "readonly",
-      (store) => store.get("syncCursor"),
+    const value: unknown = await performTransaction(CONFIG_STORE_NAME, "readonly", (store) =>
+      store.get("syncCursor"),
     );
     return typeof value === "number" ? value : 0;
   },

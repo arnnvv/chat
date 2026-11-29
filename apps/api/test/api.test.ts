@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
+
 import { upsertOAuthUser } from "@/oauth";
 import { hashPassword, verifyPassword } from "@/password";
 import { createServer } from "@/test/harness";
@@ -26,13 +27,7 @@ it("sets a locked-down session cookie", async () => {
     password: "long-enough-1",
   });
   const cookie = headers.getSetCookie()[0];
-  for (const part of [
-    "__Host-session=",
-    "HttpOnly",
-    "Secure",
-    "SameSite=Lax",
-    "Path=/",
-  ]) {
+  for (const part of ["__Host-session=", "HttpOnly", "Secure", "SameSite=Lax", "Path=/"]) {
     expect(cookie).toContain(part);
   }
   expect((await b.get("/me")).data.email).toBe("a@example.com");
@@ -43,14 +38,10 @@ it("refuses other origins and ignores them in CORS", async () => {
   for (const origin of ["https://evil.example.com", "null", ""]) {
     const r = await a.call("POST", "/auth/logout", {}, { origin });
     expect(r.status).toBe(403);
-    expect(r.headers.get("access-control-allow-origin")).not.toBe(
-      origin || "*",
-    );
+    expect(r.headers.get("access-control-allow-origin")).not.toBe(origin || "*");
   }
   const ok = await a.get("/me");
-  expect(ok.headers.get("access-control-allow-origin")).toBe(
-    "https://app.example.com",
-  );
+  expect(ok.headers.get("access-control-allow-origin")).toBe("https://app.example.com");
   expect(ok.headers.get("access-control-allow-credentials")).toBe("true");
 });
 
@@ -61,12 +52,7 @@ it("requires a verified email for everything that matters", async () => {
     username: "u",
     password: "long-enough-1",
   });
-  for (const path of [
-    "/friends",
-    "/devices",
-    "/messages/sync",
-    "/messages?with=1",
-  ]) {
+  for (const path of ["/friends", "/devices", "/messages/sync", "/messages?with=1"]) {
     expect((await b.get(path)).status).toBe(403);
     expect((await s.browser().get(path)).status).toBe(401);
   }
@@ -74,9 +60,7 @@ it("requires a verified email for everything that matters", async () => {
 
 it("rejects breached and short passwords", async () => {
   for (const password of ["password123", "short"]) {
-    const r = await s
-      .browser()
-      .post("/auth/signup", { email: "u@x.co", username: "u", password });
+    const r = await s.browser().post("/auth/signup", { email: "u@x.co", username: "u", password });
     expect(r.status).toBe(400);
   }
 });
@@ -94,25 +78,21 @@ it("resets a password only with a code, once, and ends every session", async () 
   ).toBe(400);
   await x.post("/auth/password/forgot", { email: a.email });
   const code = s.lastCode();
-  expect(
-    (await x.post("/auth/password/verify", { email: a.email, code: wrongCode }))
-      .status,
-  ).toBe(400);
+  expect((await x.post("/auth/password/verify", { email: a.email, code: wrongCode })).status).toBe(
+    400,
+  );
   const { data } = await x.post("/auth/password/verify", {
     email: a.email,
     code,
   });
-  expect(
-    (await x.post("/auth/password/verify", { email: a.email, code })).status,
-  ).toBe(400);
+  expect((await x.post("/auth/password/verify", { email: a.email, code })).status).toBe(400);
   const reset = { token: data.token, password: "brand-new-pw-1" };
   expect((await x.post("/auth/password/reset", reset)).status).toBe(200);
   expect((await x.post("/auth/password/reset", reset)).status).toBe(400);
   expect((await a.get("/me")).status).toBe(401);
-  expect(
-    (await x.post("/auth/login", { email: a.email, password: "pw-a-12345" }))
-      .status,
-  ).toBe(400);
+  expect((await x.post("/auth/login", { email: a.email, password: "pw-a-12345" })).status).toBe(
+    400,
+  );
   expect(
     (
       await x.post("/auth/login", {
@@ -131,9 +111,7 @@ it("locks a code after five wrong guesses", async () => {
   for (let i = 0; i < 5; i++) {
     await x.post("/auth/password/verify", { email: a.email, code: wrongCode });
   }
-  expect(
-    (await x.post("/auth/password/verify", { email: a.email, code })).status,
-  ).toBe(400);
+  expect((await x.post("/auth/password/verify", { email: a.email, code })).status).toBe(400);
 });
 
 it("does not accept a verification code as a reset code", async () => {
@@ -249,27 +227,13 @@ it("keeps strangers out of chats, devices and key bundles", async () => {
 });
 
 it("lets only the recipient answer a friend request, once", async () => {
-  const [a, b, c] = [
-    await s.member("a"),
-    await s.member("b"),
-    await s.member("c"),
-  ];
+  const [a, b, c] = [await s.member("a"), await s.member("b"), await s.member("c")];
   await a.post("/friends/requests", { email: b.email });
-  expect((await b.post("/friends/requests", { email: a.email })).status).toBe(
-    409,
-  );
-  expect((await c.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(
-    404,
-  );
-  expect((await a.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(
-    404,
-  );
-  expect((await b.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(
-    200,
-  );
-  expect((await b.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(
-    404,
-  );
+  expect((await b.post("/friends/requests", { email: a.email })).status).toBe(409);
+  expect((await c.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(404);
+  expect((await a.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(404);
+  expect((await b.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(200);
+  expect((await b.post(`/friends/requests/${a.user.id}/accept`)).status).toBe(404);
   const { data } = await a.get("/friends");
   expect(data).toMatchObject([{ id: b.user.id, lastMessage: null }]);
 });

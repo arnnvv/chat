@@ -1,19 +1,11 @@
-import {
-  decryptConversationMessage,
-  describeDecryptionFailure,
-} from "@chat/core/engine";
+import { decryptConversationMessage, describeDecryptionFailure } from "@chat/core/engine";
 import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import type { Friend, Message } from "@chat/core/types";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Loader2 } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+
 import { api } from "@/api";
 import { useChat } from "@/chat";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -55,10 +47,7 @@ function ChatMessage({
   return (
     <div className="chat-message">
       <div
-        className={cn(
-          "flex items-end space-x-2",
-          isCurrentUser && "justify-end space-x-reverse",
-        )}
+        className={cn("flex items-end space-x-2", isCurrentUser && "justify-end space-x-reverse")}
       >
         <div
           className={cn("flex-shrink-0", {
@@ -68,15 +57,9 @@ function ChatMessage({
           })}
         >
           <Avatar className="w-8 h-8">
-            <AvatarImage
-              src={
-                !isCurrentUser ? chatPartner.picture || "" : sessionImg || ""
-              }
-            />
+            <AvatarImage src={!isCurrentUser ? chatPartner.picture || "" : sessionImg || ""} />
             <AvatarFallback>
-              {chatPartner.username
-                ? chatPartner.username[0]
-                : chatPartner.email[0]}
+              {chatPartner.username ? chatPartner.username[0] : chatPartner.email[0]}
             </AvatarFallback>
           </Avatar>
         </div>
@@ -89,17 +72,13 @@ function ChatMessage({
           <span
             className={cn(
               "px-4 py-2 rounded-lg inline-block break-words",
-              isCurrentUser
-                ? "bg-cyan-500 text-white"
-                : "bg-gray-200 text-gray-900",
+              isCurrentUser ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
               isCurrentUser && !hasNxtMessage && "rounded-br-none",
               !isCurrentUser && !hasNxtMessage && "rounded-bl-none",
             )}
           >
             {message.text ?? "..."}{" "}
-            <span className="ml-2 text-xs text-gray-400">
-              {formatTime(message)}
-            </span>
+            <span className="ml-2 text-xs text-gray-400">{formatTime(message)}</span>
           </span>
         </div>
       </div>
@@ -112,14 +91,11 @@ function merge(current: Shown[], next: Shown[]) {
   for (const item of next) {
     byId.set(item.message?.id, item);
   }
-  return [...byId.values()].sort(
-    (a, b) => (a.message?.id ?? 0) - (b.message?.id ?? 0),
-  );
+  return [...byId.values()].sort((a, b) => (a.message?.id ?? 0) - (b.message?.id ?? 0));
 }
 
 /** Keyed by what stays the same while a message goes from sending to sent. */
-const keyOf = (message: Message) =>
-  message.clientMessageId ?? String(message.id);
+const keyOf = (message: Message) => message.clientMessageId ?? String(message.id);
 
 export const MessagesComp = ({
   chatPartner,
@@ -212,9 +188,7 @@ export const MessagesComp = ({
         const outbox = await sessionStore.listOutbox();
         if (!cancelled) {
           commit(shown);
-          setPending(
-            outbox.filter(({ input }) => input.receiverId === chatPartner.id),
-          );
+          setPending(outbox.filter(({ input }) => input.receiverId === chatPartner.id));
           if (isFirst) {
             setHasMore(firstPageHasMore);
           }
@@ -222,9 +196,7 @@ export const MessagesComp = ({
       } catch {
         const outbox = await sessionStore.listOutbox().catch(() => []);
         if (!cancelled) {
-          setPending(
-            outbox.filter(({ input }) => input.receiverId === chatPartner.id),
-          );
+          setPending(outbox.filter(({ input }) => input.receiverId === chatPartner.id));
         }
       }
     };
@@ -246,9 +218,7 @@ export const MessagesComp = ({
       const page = await api.messages(chatPartner.id, oldest);
       const shown = await decrypt(page.messages);
       const element = parentRef.current;
-      anchor.current = element
-        ? element.scrollHeight - element.scrollTop
-        : null;
+      anchor.current = element ? element.scrollHeight - element.scrollTop : null;
       commit(shown);
       setHasMore(page.hasMore);
     } catch {
@@ -295,8 +265,7 @@ export const MessagesComp = ({
       element.scrollTop = element.scrollHeight - anchor.current;
       anchor.current = null;
     } else if (atBottom.current) {
-      element.scrollTop =
-        element.scrollHeight - element.clientHeight - BOTTOM_PADDING;
+      element.scrollTop = element.scrollHeight - element.clientHeight - BOTTOM_PADDING;
     }
   }, [rows.length, totalSize]);
 
@@ -306,17 +275,13 @@ export const MessagesComp = ({
       id="messages"
       className="flex h-full flex-1 flex-col gap-4 p-3 overflow-y-auto scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch [overflow-anchor:none]"
       onScroll={({ currentTarget: element }) => {
-        atBottom.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+        atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
         if (element.scrollTop < 200) {
           void fetchPrevious();
         }
       }}
     >
-      <div
-        className="relative w-full shrink-0"
-        style={{ height: `${totalSize}px` }}
-      >
+      <div className="relative w-full shrink-0" style={{ height: `${totalSize}px` }}>
         {isLoadingMore && hasMore && (
           <div className="absolute inset-x-0 top-0 flex justify-center my-4">
             <Loader2 className="w-6 h-6 animate-spin" />

@@ -21,10 +21,7 @@ export async function hashPassword(password: string) {
 }
 
 export async function verifyPassword(hash: string, password: string) {
-  const match =
-    /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([\w+/]+)\$([\w+/]+)$/.exec(
-      hash,
-    );
+  const match = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([\w+/]+)\$([\w+/]+)$/.exec(hash);
   if (!match) {
     return false;
   }

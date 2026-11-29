@@ -1,30 +1,13 @@
 import type { Friend, FriendRequestInfo, Message } from "@chat/core/types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+
 import type { Services } from "@/context";
-import {
-  friendRequests,
-  type Message as MessageRow,
-  messages,
-  users,
-} from "@/db/schema";
-import {
-  body,
-  type Env,
-  email,
-  fail,
-  id,
-  limit,
-  requireVerified,
-} from "@/http";
+import { friendRequests, type Message as MessageRow, messages, users } from "@/db/schema";
+import { body, type Env, email, fail, id, limit, requireVerified } from "@/http";
 
 /** Fire and forget would be cut off when the function returns. */
-export async function notify(
-  services: Services,
-  userId: number,
-  event: string,
-  data: unknown,
-) {
+export async function notify(services: Services, userId: number, event: string, data: unknown) {
   try {
     await services.publish(`private-user__${userId}`, event, data);
   } catch (error) {
@@ -69,17 +52,12 @@ friends.get("/friends", requireVerified, async (c) => {
     .from(friendRequests)
     .where(
       and(
-        or(
-          eq(friendRequests.requesterId, me),
-          eq(friendRequests.recipientId, me),
-        ),
+        or(eq(friendRequests.requesterId, me), eq(friendRequests.recipientId, me)),
         eq(friendRequests.status, "accepted"),
       ),
     );
   const ids = [
-    ...new Set(
-      links.map((l) => (l.requesterId === me ? l.recipientId : l.requesterId)),
-    ),
+    ...new Set(links.map((l) => (l.requesterId === me ? l.recipientId : l.requesterId))),
   ];
   if (ids.length === 0) {
     return c.json([] satisfies Friend[]);
@@ -129,10 +107,7 @@ friends.get("/friends/requests", requireVerified, async (c) => {
     .from(friendRequests)
     .innerJoin(users, eq(users.id, friendRequests.requesterId))
     .where(
-      and(
-        eq(friendRequests.recipientId, c.get("user").id),
-        eq(friendRequests.status, "pending"),
-      ),
+      and(eq(friendRequests.recipientId, c.get("user").id), eq(friendRequests.status, "pending")),
     );
   return c.json(rows satisfies FriendRequestInfo[]);
 });
@@ -162,10 +137,7 @@ friends.post("/friends/requests", requireVerified, async (c) => {
       .select()
       .from(friendRequests)
       .where(
-        and(
-          between(me.id, friend.id),
-          inArray(friendRequests.status, ["pending", "accepted"]),
-        ),
+        and(between(me.id, friend.id), inArray(friendRequests.status, ["pending", "accepted"])),
       );
     if (existing.some((request) => request.status === "accepted")) {
       fail(409, "You are already friends with this user");
@@ -191,37 +163,31 @@ for (const [action, status] of [
   ["accept", "accepted"],
   ["reject", "declined"],
 ] as const) {
-  friends.post(
-    `/friends/requests/:id/${action}`,
-    requireVerified,
-    async (c) => {
-      const services = c.get("services");
-      const me = c.get("user").id;
-      const requester = id(c.req.param("id"));
-      const updated = await services.db
-        .update(friendRequests)
-        .set({ status, updatedAt: new Date() })
-        .where(
-          and(
-            eq(friendRequests.requesterId, requester),
-            eq(friendRequests.recipientId, me),
-            eq(friendRequests.status, "pending"),
-          ),
-        )
-        .returning({ id: friendRequests.id });
-      if (updated.length === 0) {
-        fail(404, "Friend Request not found");
-      }
-      if (status === "accepted") {
-        await Promise.all(
-          [requester, me].map((userId) =>
-            notify(services, userId, "new_friend", {}),
-          ),
-        );
-      }
-      return c.json({
-        message: `Friend request ${status === "accepted" ? "accepted" : "rejected"}`,
-      });
-    },
-  );
+  friends.post(`/friends/requests/:id/${action}`, requireVerified, async (c) => {
+    const services = c.get("services");
+    const me = c.get("user").id;
+    const requester = id(c.req.param("id"));
+    const updated = await services.db
+      .update(friendRequests)
+      .set({ status, updatedAt: new Date() })
+      .where(
+        and(
+          eq(friendRequests.requesterId, requester),
+          eq(friendRequests.recipientId, me),
+          eq(friendRequests.status, "pending"),
+        ),
+      )
+      .returning({ id: friendRequests.id });
+    if (updated.length === 0) {
+      fail(404, "Friend Request not found");
+    }
+    if (status === "accepted") {
+      await Promise.all(
+        [requester, me].map((userId) => notify(services, userId, "new_friend", {})),
+      );
+    }
+    return c.json({
+      message: `Friend request ${status === "accepted" ? "accepted" : "rejected"}`,
+    });
+  });
 }

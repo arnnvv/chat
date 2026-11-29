@@ -23,14 +23,10 @@ async function request<T>(
     response = await fetch(API_ORIGIN + path, {
       method,
       credentials: "include",
-      headers:
-        data !== undefined && !isForm
-          ? { "Content-Type": "application/json" }
-          : undefined,
+      headers: data !== undefined && !isForm ? { "Content-Type": "application/json" } : undefined,
       // Callers give no data with GET.
       // oxlint-disable-next-line unicorn/no-invalid-fetch-options
-      body:
-        data === undefined ? undefined : isForm ? data : JSON.stringify(data),
+      body: data === undefined ? undefined : isForm ? data : JSON.stringify(data),
       signal: AbortSignal.timeout(30_000),
     });
     result = await response.json();
@@ -53,8 +49,7 @@ const post = <T = { message: string }>(path: string, data: unknown = {}) =>
 
 export const api = {
   me: () => get<SafeUser>("/me"),
-  login: (email: string, password: string) =>
-    post("/auth/login", { email, password }),
+  login: (email: string, password: string) => post("/auth/login", { email, password }),
   signup: (email: string, username: string, password: string) =>
     post("/auth/signup", { email, username, password }),
   logout: () => post("/auth/logout"),
@@ -87,12 +82,8 @@ export const api = {
       `/messages?with=${contactId}${before ? `&before=${before}` : ""}`,
     ),
 
-  devices: () =>
-    get<{ devices: PublicDeviceInfo[]; passkeyPublicKeys: string[] }>(
-      "/devices",
-    ),
-  publishDevice: (input: PublishKeyBundleInput) =>
-    post<{ deviceId: number }>("/devices", input),
+  devices: () => get<{ devices: PublicDeviceInfo[]; passkeyPublicKeys: string[] }>("/devices"),
+  publishDevice: (input: PublishKeyBundleInput) => post<{ deviceId: number }>("/devices", input),
 };
 
 export const transport: ChatTransport = {

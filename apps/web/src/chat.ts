@@ -15,13 +15,11 @@ import {
   type Message,
   type SafeUser,
 } from "@chat/core/types";
-import {
-  isRatchetMessagePayload,
-  parseStoredMessagePayload,
-} from "@chat/core/wire-format";
+import { isRatchetMessagePayload, parseStoredMessagePayload } from "@chat/core/wire-format";
 import Pusher from "pusher-js";
 import { createElement, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+
 import { API_ORIGIN, api, transport } from "@/api";
 import { CustomToast } from "@/components/CustomToast";
 
@@ -72,12 +70,7 @@ export function useChat() {
 }
 
 const isOpen = (contactId: number) =>
-  window.location.pathname
-    .split("/")
-    .at(-1)
-    ?.split("--")
-    .map(Number)
-    .includes(contactId) ?? false;
+  window.location.pathname.split("/").at(-1)?.split("--").map(Number).includes(contactId) ?? false;
 
 /** Called on navigation. */
 export function clearUnseen() {
@@ -88,12 +81,7 @@ export function clearUnseen() {
   }
 }
 
-function showToast(
-  href: string,
-  name: string,
-  text: string,
-  image: string | null,
-) {
+function showToast(href: string, name: string, text: string, image: string | null) {
   toast.custom((id) =>
     createElement(CustomToast, {
       t: { id },
@@ -115,8 +103,7 @@ async function announce(message: Message) {
   ) {
     return;
   }
-  const contactId =
-    message.senderId === userId ? message.recipientId : message.senderId;
+  const contactId = message.senderId === userId ? message.recipientId : message.senderId;
   const contact = state.friends.find(({ id }) => id === contactId);
   if (!contact || isOpen(contactId)) {
     return;
@@ -176,10 +163,7 @@ function coalesce(task: () => Promise<void>) {
 
 export const refreshFriends = coalesce(async () => {
   try {
-    const [friends, requests] = await Promise.all([
-      api.friends(),
-      api.friendRequests(),
-    ]);
+    const [friends, requests] = await Promise.all([api.friends(), api.friendRequests()]);
     update({ friends, requests, loaded: true });
   } catch {
     // Kept as it was; the next sync tries again.

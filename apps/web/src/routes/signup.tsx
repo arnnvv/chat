@@ -3,13 +3,7 @@ import { API_ORIGIN } from "@/api";
 import { AuthFormComponent } from "@/components/AuthFormComponent";
 import { Github } from "@/components/Github";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/seperator";
@@ -19,9 +13,7 @@ function SignupForm() {
   return (
     <Card className="w-full max-w-md bg-gray-100 border-none shadow-none">
       <CardHeader className="space-y-2 pb-6">
-        <CardTitle className="text-3xl font-bold text-center">
-          Sign Up
-        </CardTitle>
+        <CardTitle className="text-3xl font-bold text-center">Sign Up</CardTitle>
         <p className="text-sm text-muted-foreground text-center">
           Create an account to get started
         </p>
@@ -69,10 +61,7 @@ function SignupForm() {
               />
             </div>
           </div>
-          <Button
-            type="submit"
-            className="w-full bg-black hover:bg-gray-800 text-white py-2 mt-6"
-          >
+          <Button type="submit" className="w-full bg-black hover:bg-gray-800 text-white py-2 mt-6">
             Sign Up
           </Button>
         </AuthFormComponent>
@@ -93,17 +82,12 @@ function SignupForm() {
               <Separator className="w-full" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-gray-100 px-2 text-muted-foreground">
-                Or sign up with
-              </span>
+              <span className="bg-gray-100 px-2 text-muted-foreground">Or sign up with</span>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <a href={`${API_ORIGIN}/login/google`} className="w-full">
-              <Button
-                variant="outline"
-                className="w-full bg-white hover:bg-gray-100 py-2"
-              >
+              <Button variant="outline" className="w-full bg-white hover:bg-gray-100 py-2">
                 <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -127,10 +111,7 @@ function SignupForm() {
               </Button>
             </a>
             <a href={`${API_ORIGIN}/login/github`} className="w-full">
-              <Button
-                variant="outline"
-                className="w-full bg-white hover:bg-gray-100 py-2"
-              >
+              <Button variant="outline" className="w-full bg-white hover:bg-gray-100 py-2">
                 <Github className="w-5 h-5 mr-2" />
                 GitHub
               </Button>

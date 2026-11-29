@@ -3,8 +3,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 const out = new URL("../.vercel/output/", import.meta.url);
 const fn = new URL("functions/api.func/", out);
-const json = (path, value) =>
-  writeFileSync(new URL(path), JSON.stringify(value, null, 2));
+const json = (path, value) => writeFileSync(new URL(path), JSON.stringify(value, null, 2));
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(fn, { recursive: true });

@@ -1,16 +1,6 @@
-import {
-  Content,
-  Item,
-  Portal,
-  Root,
-  Trigger,
-} from "@radix-ui/react-dropdown-menu";
-import {
-  type ComponentPropsWithoutRef,
-  type ComponentRef,
-  forwardRef,
-  type JSX,
-} from "react";
+import { Content, Item, Portal, Root, Trigger } from "@radix-ui/react-dropdown-menu";
+import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef, type JSX } from "react";
+
 import { cn } from "@/lib/utils";
 
 export const DropdownMenu = Root;

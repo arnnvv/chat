@@ -1,9 +1,5 @@
 import { decodeBase64 } from "@chat/core/encoding";
-import {
-  parseCertificate,
-  verifyCertificate,
-  verifyVouch,
-} from "@chat/core/passkey";
+import { parseCertificate, verifyCertificate, verifyVouch } from "@chat/core/passkey";
 import type {
   ChatDevices,
   DeviceStateResponse,
@@ -16,13 +12,9 @@ import type {
 import { verifySignedPreKey } from "@chat/core/x3dh";
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+
 import type { Services } from "@/context";
-import {
-  type Device,
-  devices,
-  oneTimePreKeys,
-  signedPreKeys,
-} from "@/db/schema";
+import { type Device, devices, oneTimePreKeys, signedPreKeys } from "@/db/schema";
 import { areFriends } from "@/friends";
 import { body, type Env, fail, id, limit, requireVerified } from "@/http";
 
@@ -40,10 +32,7 @@ function isKey(value: unknown, length: number): value is string {
 }
 
 const isKeyId = (value: unknown): value is number =>
-  typeof value === "number" &&
-  Number.isInteger(value) &&
-  value >= 0 &&
-  value <= 0x7fffffff;
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0x7fffffff;
 
 /** Refuses to publish a pre-key that senders would have to reject. */
 function signedPreKey(
@@ -111,12 +100,7 @@ async function activeSignedPreKey(services: Services, deviceId: number) {
   const [key] = await services.db
     .select()
     .from(signedPreKeys)
-    .where(
-      and(
-        eq(signedPreKeys.deviceId, deviceId),
-        eq(signedPreKeys.isActive, true),
-      ),
-    )
+    .where(and(eq(signedPreKeys.deviceId, deviceId), eq(signedPreKeys.isActive, true)))
     .orderBy(desc(signedPreKeys.createdAt))
     .limit(1);
   return key?.kemPublicKey ? key : null;
@@ -140,10 +124,7 @@ keys.get("/devices/with/:userId", requireVerified, async (c) => {
   if (!(await areFriends(services, me, contact))) {
     fail(403, "You can only message accepted contacts.");
   }
-  const [own, theirs] = await Promise.all([
-    devicesOf(services, me),
-    devicesOf(services, contact),
-  ]);
+  const [own, theirs] = await Promise.all([devicesOf(services, me), devicesOf(services, contact)]);
   return c.json({ own, contact: theirs } satisfies ChatDevices);
 });
 
@@ -153,15 +134,8 @@ keys.post("/devices", requireVerified, async (c) => {
   const input = (await body(c)) as Partial<PublishKeyBundleInput>;
   await limit(services, `device:${me}`, 20, 3600);
   const { devicePublicKey, identitySigningPublicKey } = input;
-  const name =
-    typeof input.deviceName === "string"
-      ? input.deviceName.trim().slice(0, 100)
-      : "";
-  if (
-    !isKey(devicePublicKey, 32) ||
-    !isKey(identitySigningPublicKey, 32) ||
-    !name
-  ) {
+  const name = typeof input.deviceName === "string" ? input.deviceName.trim().slice(0, 100) : "";
+  if (!isKey(devicePublicKey, 32) || !isKey(identitySigningPublicKey, 32) || !name) {
     fail(400, "Invalid key bundle.");
   }
   const preKey = signedPreKey(input.signedPreKey, {
@@ -219,15 +193,9 @@ keys.post("/devices", requireVerified, async (c) => {
       .update(signedPreKeys)
       .set({ isActive: false })
       .where(eq(signedPreKeys.deviceId, device.id));
-    await tx
-      .delete(oneTimePreKeys)
-      .where(eq(oneTimePreKeys.deviceId, device.id));
-    await tx
-      .insert(signedPreKeys)
-      .values({ ...preKeyRow(preKey), deviceId: device.id });
-    await tx
-      .insert(oneTimePreKeys)
-      .values(oneTime.map((key) => oneTimeRow(device.id, key)));
+    await tx.delete(oneTimePreKeys).where(eq(oneTimePreKeys.deviceId, device.id));
+    await tx.insert(signedPreKeys).values({ ...preKeyRow(preKey), deviceId: device.id });
+    await tx.insert(oneTimePreKeys).values(oneTime.map((key) => oneTimeRow(device.id, key)));
     return device.id;
   });
   return c.json({ deviceId });
@@ -257,11 +225,7 @@ keys.delete("/devices/:id", requireVerified, async (c) => {
 
 keys.get("/devices/:id/state", requireVerified, async (c) => {
   const services = c.get("services");
-  const device = await ownDevice(
-    services,
-    c.get("user").id,
-    id(c.req.param("id")),
-  );
+  const device = await ownDevice(services, c.get("user").id, id(c.req.param("id")));
   const [key, [{ total }]] = await Promise.all([
     activeSignedPreKey(services, device.id),
     services.db
@@ -294,22 +258,13 @@ keys.post("/devices/:id/bundle", requireVerified, async (c) => {
   const me = c.get("user").id;
   const deviceId = id(c.req.param("id"));
   await limit(services, `bundle:${me}:${deviceId}`, 10, 3600);
-  const [device] = await services.db
-    .select()
-    .from(devices)
-    .where(eq(devices.id, deviceId));
-  if (
-    !device ||
-    (device.userId !== me && !(await areFriends(services, me, device.userId)))
-  ) {
+  const [device] = await services.db.select().from(devices).where(eq(devices.id, deviceId));
+  if (!device || (device.userId !== me && !(await areFriends(services, me, device.userId)))) {
     fail(404, "That device is not available.");
   }
   const key = await activeSignedPreKey(services, deviceId);
   if (!key) {
-    fail(
-      409,
-      "The other device needs to open the app once to update its keys.",
-    );
+    fail(409, "The other device needs to open the app once to update its keys.");
   }
 
   const [oneTime] = await services.db
@@ -368,9 +323,7 @@ keys.post("/devices/:id/signed-pre-key", requireVerified, async (c) => {
       .update(signedPreKeys)
       .set({ isActive: false })
       .where(eq(signedPreKeys.deviceId, device.id));
-    await tx
-      .insert(signedPreKeys)
-      .values({ ...preKeyRow(key), deviceId: device.id });
+    await tx.insert(signedPreKeys).values({ ...preKeyRow(key), deviceId: device.id });
   });
   return c.json({ message: "Key rotated." });
 });

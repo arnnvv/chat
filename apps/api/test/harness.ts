@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+
 import { createApp } from "@/app";
 import type { Services } from "@/context";
 import * as schema from "@/db/schema";
@@ -26,8 +28,7 @@ export async function createServer() {
       github: { clientId: "h", clientSecret: "s" },
     },
     sendMail: async (to, _subject, text) => void mails.push({ to, text }),
-    publish: async (channel, event, data) =>
-      void events.push({ channel, event, data }),
+    publish: async (channel, event, data) => void events.push({ channel, event, data }),
     authorizeChannel: (_socket, channel) => ({ auth: channel }),
     uploadImage: async () => "https://x.ufs.sh/f/1",
     isPasswordBreached: async (password) => password === "password123",
@@ -64,10 +65,7 @@ export async function createServer() {
       return {
         status: response.status,
         headers: response.headers,
-        data:
-          text.startsWith("{") || text.startsWith("[")
-            ? JSON.parse(text)
-            : text,
+        data: text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text,
       };
     };
     return {

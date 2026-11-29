@@ -81,17 +81,11 @@ function cloneSession(session: RatchetSession): RatchetSession {
   return {
     remoteDeviceId: session.remoteDeviceId,
     dhKeyPair: cloneKeyPair(session.dhKeyPair),
-    remoteDHPublicKey: session.remoteDHPublicKey
-      ? new Uint8Array(session.remoteDHPublicKey)
-      : null,
+    remoteDHPublicKey: session.remoteDHPublicKey ? new Uint8Array(session.remoteDHPublicKey) : null,
     rootKey: new Uint8Array(session.rootKey),
-    sendingChainKey: session.sendingChainKey
-      ? new Uint8Array(session.sendingChainKey)
-      : null,
+    sendingChainKey: session.sendingChainKey ? new Uint8Array(session.sendingChainKey) : null,
     sendMessageNumber: session.sendMessageNumber,
-    receivingChainKey: session.receivingChainKey
-      ? new Uint8Array(session.receivingChainKey)
-      : null,
+    receivingChainKey: session.receivingChainKey ? new Uint8Array(session.receivingChainKey) : null,
     recvMessageNumber: session.recvMessageNumber,
     previousSendingChainLength: session.previousSendingChainLength,
     skippedKeys: new Map(
@@ -144,9 +138,7 @@ function enforceSkippedKeyLimit(session: RatchetSession) {
 }
 
 function bytesToHex(bytes: Uint8Array) {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
-    "",
-  );
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function buildLookupKey(publicKey: Uint8Array, messageNumber: number) {
@@ -203,14 +195,9 @@ function skipMessageKeys(session: RatchetSession, targetMessageNumber: number) {
       throw new Error("Receiving chain is not initialized.");
     }
 
-    const { nextChainKey, messageKey } = advanceChainKey(
-      nextSession.receivingChainKey,
-    );
+    const { nextChainKey, messageKey } = advanceChainKey(nextSession.receivingChainKey);
     nextSession.skippedKeys.set(
-      buildLookupKey(
-        nextSession.remoteDHPublicKey,
-        nextSession.recvMessageNumber,
-      ),
+      buildLookupKey(nextSession.remoteDHPublicKey, nextSession.recvMessageNumber),
       {
         messageKey,
         timestamp: Date.now(),
@@ -224,20 +211,11 @@ function skipMessageKeys(session: RatchetSession, targetMessageNumber: number) {
   return nextSession;
 }
 
-function performDHRatchet(
-  session: RatchetSession,
-  remoteDHPublicKey: Uint8Array,
-) {
+function performDHRatchet(session: RatchetSession, remoteDHPublicKey: Uint8Array) {
   const nextSession = cloneSession(session);
 
-  const receivingDhOutput = x25519DH(
-    nextSession.dhKeyPair.privateKey,
-    remoteDHPublicKey,
-  );
-  const receivingStep = deriveRootAndChainKey(
-    nextSession.rootKey,
-    receivingDhOutput,
-  );
+  const receivingDhOutput = x25519DH(nextSession.dhKeyPair.privateKey, remoteDHPublicKey);
+  const receivingStep = deriveRootAndChainKey(nextSession.rootKey, receivingDhOutput);
 
   nextSession.rootKey = receivingStep.rootKey;
   nextSession.receivingChainKey = receivingStep.chainKey;
@@ -246,14 +224,8 @@ function performDHRatchet(
   nextSession.previousSendingChainLength = nextSession.sendMessageNumber;
 
   const nextDhKeyPair = generateX25519KeyPair();
-  const sendingDhOutput = x25519DH(
-    nextDhKeyPair.privateKey,
-    nextSession.remoteDHPublicKey,
-  );
-  const sendingStep = deriveRootAndChainKey(
-    nextSession.rootKey,
-    sendingDhOutput,
-  );
+  const sendingDhOutput = x25519DH(nextDhKeyPair.privateKey, nextSession.remoteDHPublicKey);
+  const sendingStep = deriveRootAndChainKey(nextSession.rootKey, sendingDhOutput);
 
   nextSession.rootKey = sendingStep.rootKey;
   nextSession.sendingChainKey = sendingStep.chainKey;
@@ -315,10 +287,7 @@ export function initRatchetAsResponder(
   };
 }
 
-export async function ratchetEncrypt(
-  session: RatchetSession,
-  plaintext: Uint8Array,
-) {
+export async function ratchetEncrypt(session: RatchetSession, plaintext: Uint8Array) {
   const nextSession = cloneSession(session);
   pruneExpiredSkippedKeys(nextSession);
 
@@ -329,33 +298,21 @@ export async function ratchetEncrypt(
 
     nextSession.previousSendingChainLength = nextSession.sendMessageNumber;
     nextSession.dhKeyPair = generateX25519KeyPair();
-    const dhOutput = x25519DH(
-      nextSession.dhKeyPair.privateKey,
-      nextSession.remoteDHPublicKey,
-    );
-    const { rootKey, chainKey } = deriveRootAndChainKey(
-      nextSession.rootKey,
-      dhOutput,
-    );
+    const dhOutput = x25519DH(nextSession.dhKeyPair.privateKey, nextSession.remoteDHPublicKey);
+    const { rootKey, chainKey } = deriveRootAndChainKey(nextSession.rootKey, dhOutput);
     nextSession.rootKey = rootKey;
     nextSession.sendingChainKey = chainKey;
     nextSession.sendMessageNumber = 0;
   }
 
-  const { nextChainKey, messageKey } = advanceChainKey(
-    nextSession.sendingChainKey,
-  );
+  const { nextChainKey, messageKey } = advanceChainKey(nextSession.sendingChainKey);
   const header: MessageHeader = {
     dhPublicKey: new Uint8Array(nextSession.dhKeyPair.publicKey),
     prevChainLength: nextSession.previousSendingChainLength,
     messageNumber: nextSession.sendMessageNumber,
   };
   const associatedData = buildMessageAD(nextSession, header);
-  const { ciphertext, nonce } = await aeadEncrypt(
-    messageKey,
-    plaintext,
-    associatedData,
-  );
+  const { ciphertext, nonce } = await aeadEncrypt(messageKey, plaintext, associatedData);
 
   wipe(messageKey);
 
@@ -372,10 +329,7 @@ export async function ratchetEncrypt(
   };
 }
 
-export async function ratchetDecrypt(
-  session: RatchetSession,
-  envelope: EncryptedEnvelope,
-) {
+export async function ratchetDecrypt(session: RatchetSession, envelope: EncryptedEnvelope) {
   assertValidHeader(envelope.header);
   if (envelope.nonce.length !== NONCE_LENGTH) {
     throw new Error("Malformed message nonce.");
@@ -384,10 +338,7 @@ export async function ratchetDecrypt(
   let nextSession = cloneSession(session);
   pruneExpiredSkippedKeys(nextSession);
 
-  const lookupKey = buildLookupKey(
-    envelope.header.dhPublicKey,
-    envelope.header.messageNumber,
-  );
+  const lookupKey = buildLookupKey(envelope.header.dhPublicKey, envelope.header.messageNumber);
   const skippedKey = nextSession.skippedKeys.get(lookupKey);
   const associatedData = buildMessageAD(nextSession, envelope.header);
 
@@ -417,10 +368,7 @@ export async function ratchetDecrypt(
     nextSession = performDHRatchet(nextSession, envelope.header.dhPublicKey);
   }
 
-  if (
-    !needsDHRatchet &&
-    envelope.header.messageNumber < nextSession.recvMessageNumber
-  ) {
+  if (!needsDHRatchet && envelope.header.messageNumber < nextSession.recvMessageNumber) {
     throw new Error("Duplicate or replayed message.");
   }
 
@@ -430,9 +378,7 @@ export async function ratchetDecrypt(
     throw new Error("Receiving chain is not initialized.");
   }
 
-  const { nextChainKey, messageKey } = advanceChainKey(
-    nextSession.receivingChainKey,
-  );
+  const { nextChainKey, messageKey } = advanceChainKey(nextSession.receivingChainKey);
   const plaintext = await aeadDecrypt(
     messageKey,
     envelope.ciphertext,

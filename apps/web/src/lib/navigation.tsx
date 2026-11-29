@@ -1,7 +1,4 @@
-import {
-  useLocation,
-  useRouter as useTanStackRouter,
-} from "@tanstack/react-router";
+import { useLocation, useRouter as useTanStackRouter } from "@tanstack/react-router";
 import { type AnchorHTMLAttributes, type MouseEvent, useMemo } from "react";
 
 export function useRouter() {

@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite build && (vite build --watch & node --watch --env-file=../../.env dist/dev.mjs)",
     "build": "vite build && node scripts/vercel-output.mjs",
-    "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "dev": "vite build && (vite build --watch & node --watch --env-file=../../.env dist/dev.mjs)",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@chat/core": "workspace:*",

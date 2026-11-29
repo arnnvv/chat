@@ -1,10 +1,6 @@
 import { cryptoStore } from "@chat/core/crypto-store";
 import { encodeBase64 } from "@chat/core/encoding";
-import {
-  generateKeyId,
-  generateOneTimePreKeyBatch,
-  signSignedPreKey,
-} from "@chat/core/engine";
+import { generateKeyId, generateOneTimePreKeyBatch, signSignedPreKey } from "@chat/core/engine";
 import {
   certifyDevice,
   createPasskey,
@@ -24,6 +20,7 @@ import type { PublicDeviceInfo, SafeUser } from "@chat/core/types";
 import { KeyRound } from "lucide-react";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
+
 import { api } from "@/api";
 import { checkDevice } from "@/chat";
 import { OtherAccount } from "@/components/OtherAccount";
@@ -43,12 +40,10 @@ import { useRouter } from "@/lib/navigation";
 function describeBrowser() {
   const agent = navigator.userAgent;
   const browser =
-    ["Edg", "Firefox", "Chrome", "Safari"].find((n) => agent.includes(n)) ??
-    "Browser";
+    ["Edg", "Firefox", "Chrome", "Safari"].find((n) => agent.includes(n)) ?? "Browser";
   const system =
-    ["iPhone", "iPad", "Android", "Mac", "Windows", "Linux"].find((n) =>
-      agent.includes(n),
-    ) ?? "device";
+    ["iPhone", "iPad", "Android", "Mac", "Windows", "Linux"].find((n) => agent.includes(n)) ??
+    "device";
   return `${browser === "Edg" ? "Edge" : browser} on ${system}`;
 }
 
@@ -68,8 +63,7 @@ interface CertifiedPasskey {
 }
 
 function showSetupError(error: unknown) {
-  const message =
-    error instanceof Error ? error.message : "An unknown error occurred.";
+  const message = error instanceof Error ? error.message : "An unknown error occurred.";
   toast.error(`Device setup failed: ${message}`);
 }
 
@@ -164,11 +158,7 @@ export function SetupDevicePage({ user }: { user: SafeUser }) {
         const publicKey = await createPasskey(keys, user.username);
         result = {
           userId: user.id,
-          certificate: vouchForPasskey(
-            keys,
-            signingKeyPair.privateKey,
-            publicKey,
-          ),
+          certificate: vouchForPasskey(keys, signingKeyPair.privateKey, publicKey),
           firstDevice: null,
           ownDevices: [],
           signingKeyPair,
@@ -217,9 +207,7 @@ export function SetupDevicePage({ user }: { user: SafeUser }) {
           existingIdentityKeys?.signingKeyPair ??
           generateEd25519KeyPair();
         const identityDhKeyPair =
-          passkey?.identityDhKeyPair ??
-          existingIdentityKeys?.dhKeyPair ??
-          generateX25519KeyPair();
+          passkey?.identityDhKeyPair ?? existingIdentityKeys?.dhKeyPair ?? generateX25519KeyPair();
         const signedPreKeyId = generateKeyId();
         const signedPreKeyPair = generateX25519KeyPair();
         const kemKeyPair = generateKemKeyPair();
@@ -302,9 +290,8 @@ export function SetupDevicePage({ user }: { user: SafeUser }) {
               Secure Device Setup
             </CardTitle>
             <CardDescription>
-              This device needs an identity key, signed pre-key, and one-time
-              pre-keys before it can participate in Signal-style encrypted
-              messaging.
+              This device needs an identity key, signed pre-key, and one-time pre-keys before it can
+              participate in Signal-style encrypted messaging.
             </CardDescription>
           </CardHeader>
           {hasPasskeys === true && (
@@ -312,9 +299,7 @@ export function SetupDevicePage({ user }: { user: SafeUser }) {
               <Button
                 type="button"
                 className="w-full"
-                isLoading={
-                  isPending || isPrompting || (!prepared && !loadFailed)
-                }
+                isLoading={isPending || isPrompting || (!prepared && !loadFailed)}
                 disabled={!prepared}
                 onClick={handlePasskey}
               >

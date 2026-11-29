@@ -1,16 +1,8 @@
-import {
-  loadTrustContext,
-  type TrustContext,
-  trustStateFor,
-} from "@chat/core/trust-store";
-import type {
-  ChatDevices,
-  Friend,
-  PublicDeviceInfo,
-  SafeUser,
-} from "@chat/core/types";
+import { loadTrustContext, type TrustContext, trustStateFor } from "@chat/core/trust-store";
+import type { ChatDevices, Friend, PublicDeviceInfo, SafeUser } from "@chat/core/types";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+
 import { transport } from "@/api";
 import { useChat } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
@@ -23,10 +15,7 @@ interface ChatInterfaceProps {
   sessionUser: SafeUser;
 }
 
-export function ChatInterface({
-  chatPartner,
-  sessionUser,
-}: ChatInterfaceProps) {
+export function ChatInterface({ chatPartner, sessionUser }: ChatInterfaceProps) {
   const [trust, setTrust] = useState<TrustContext | null>(null);
   const [trustVersion, setTrustVersion] = useState(0);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
@@ -60,20 +49,13 @@ export function ChatInterface({
         .map((d: PublicDeviceInfo) => trustStateFor(d, trust))
         .filter((state) => state !== "unsupported")
     : [];
-  const ownStates = trust
-    ? devices.own.map((d) => trustStateFor(d, trust))
-    : [];
+  const ownStates = trust ? devices.own.map((d) => trustStateFor(d, trust)) : [];
   const contactSeenBefore =
-    trust !== null &&
-    Array.from(trust.pins.values()).some(
-      (pin) => pin.userId === chatPartner.id,
-    );
+    trust !== null && Array.from(trust.pins.values()).some((pin) => pin.userId === chatPartner.id);
   const contactHasPasskey = trust?.passkeys.has(chatPartner.id) ?? false;
 
-  const isVerified =
-    contactStates.length > 0 && contactStates.every((s) => s === "verified");
-  const hasChangedKeys =
-    contactStates.includes("changed") || ownStates.includes("changed");
+  const isVerified = contactStates.length > 0 && contactStates.every((s) => s === "verified");
+  const hasChangedKeys = contactStates.includes("changed") || ownStates.includes("changed");
   const hasNewVerifiedDevice =
     (contactSeenBefore || contactHasPasskey) && contactStates.includes("new");
   const hasUnlinkedOwnDevice = ownStates.includes("new");
@@ -134,18 +116,14 @@ export function ChatInterface({
               <Avatar>
                 <AvatarImage src={chatPartner.picture || ""} />
                 <AvatarFallback>
-                  {chatPartner.username
-                    ? chatPartner.username[0]
-                    : chatPartner.email[0]}
+                  {chatPartner.username ? chatPartner.username[0] : chatPartner.email[0]}
                 </AvatarFallback>
               </Avatar>
             </div>
           </div>
           <div className="flex flex-col leading-tight">
             <div className="text-xl flex items-center">
-              <span className="text-gray-700 mr-3 font-semibold">
-                {chatPartner.username}
-              </span>
+              <span className="text-gray-700 mr-3 font-semibold">{chatPartner.username}</span>
             </div>
             <span className="text-sm text-gray-600">{chatPartner.email}</span>
           </div>
@@ -176,11 +154,7 @@ export function ChatInterface({
         >
           {notice.text}
           {contactStates.length > 0 && (
-            <button
-              type="button"
-              onClick={openSecurity}
-              className="font-bold underline ml-1"
-            >
+            <button type="button" onClick={openSecurity} className="font-bold underline ml-1">
               Review
             </button>
           )}
@@ -193,11 +167,7 @@ export function ChatInterface({
         sessionId={sessionUser.id}
         trustVersion={trustVersion}
       />
-      <ChatInput
-        receiver={chatPartner}
-        sessionId={sessionUser.id}
-        onSent={refreshTrust}
-      />
+      <ChatInput receiver={chatPartner} sessionId={sessionUser.id} onSent={refreshTrust} />
     </div>
   );
 }

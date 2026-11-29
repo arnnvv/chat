@@ -1,5 +1,6 @@
 import { Check, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
+
 import { acceptFriendRequest, rejectFriendRequest } from "@/actions";
 import { useChat } from "@/chat";
 
@@ -32,9 +33,7 @@ export const FriendRequests = () => {
         friendReqs.map((friendReq) => (
           <div key={friendReq.id} className="flex gap-4 items-center">
             <UserPlus className="text-black" />
-            <p className="font-medium text-lg">
-              {friendReq.username || friendReq.email}
-            </p>
+            <p className="font-medium text-lg">{friendReq.username || friendReq.email}</p>
             <button
               type="button"
               onClick={() => handleAccept(friendReq.id)}

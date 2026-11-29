@@ -8,12 +8,12 @@
   ],
   "type": "module",
   "scripts": {
-    "dev": "bun run --filter './apps/*' dev",
-    "build": "bun run --filter './apps/*' build",
-    "typecheck": "bun run --filter '*' typecheck",
+    "b": "bun run --filter './apps/*' build",
+    "d": "bun run --filter './apps/*' dev",
+    "f": "oxfmt",
+    "l": "oxlint",
     "test": "bun run --filter '*' test",
-    "lint": "oxlint",
-    "format": "oxlint"
+    "typecheck": "bun run --filter '*' typecheck"
   },
   "devDependencies": {
     "oxfmt": "0.80.0",

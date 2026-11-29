@@ -1,4 +1,5 @@
 import { decodeBase64urlIgnorePadding } from "@chat/core/encoding";
+
 import { ObjectParser } from "@/parser";
 
 interface JwkWithKid extends JsonWebKey {
@@ -55,9 +56,7 @@ async function getGoogleJwks(): Promise<Jwks> {
   }
 }
 
-async function getVerificationKey(
-  kid: string | undefined,
-): Promise<CryptoKey | null> {
+async function getVerificationKey(kid: string | undefined): Promise<CryptoKey | null> {
   const jwks = await getGoogleJwks();
   if (!kid) return null;
 
@@ -85,12 +84,8 @@ export async function validateIdToken(
 
   const [headerB64, payloadB64, signatureB64] = parts;
 
-  const header = JSON.parse(
-    new TextDecoder().decode(decodeBase64urlIgnorePadding(headerB64)),
-  );
-  const payload = JSON.parse(
-    new TextDecoder().decode(decodeBase64urlIgnorePadding(payloadB64)),
-  );
+  const header = JSON.parse(new TextDecoder().decode(decodeBase64urlIgnorePadding(headerB64)));
+  const payload = JSON.parse(new TextDecoder().decode(decodeBase64urlIgnorePadding(payloadB64)));
   const signature = decodeBase64urlIgnorePadding(signatureB64);
 
   const key = await getVerificationKey(header.kid);
@@ -112,10 +107,7 @@ export async function validateIdToken(
 
   const claims = new ObjectParser(payload);
   const issuer = claims.getString("iss");
-  if (
-    issuer !== "https://accounts.google.com" &&
-    issuer !== "accounts.google.com"
-  ) {
+  if (issuer !== "https://accounts.google.com" && issuer !== "accounts.google.com") {
     throw new Error(`Invalid issuer: ${issuer}`);
   }
 

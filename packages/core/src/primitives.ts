@@ -60,20 +60,11 @@ export function ed25519Sign(privateKey: Uint8Array, message: Uint8Array) {
   return ed25519.sign(message, privateKey);
 }
 
-export function ed25519Verify(
-  publicKey: Uint8Array,
-  message: Uint8Array,
-  signature: Uint8Array,
-) {
+export function ed25519Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array) {
   return ed25519.verify(signature, message, publicKey);
 }
 
-export function hkdfDerive(
-  ikm: Uint8Array,
-  salt: Uint8Array,
-  info: string,
-  length: number,
-) {
+export function hkdfDerive(ikm: Uint8Array, salt: Uint8Array, info: string, length: number) {
   return hkdf(sha256, ikm, salt, new TextEncoder().encode(info), length);
 }
 
@@ -99,11 +90,7 @@ async function importAesKey(rawKey: Uint8Array) {
   );
 }
 
-export async function aeadEncrypt(
-  key: Uint8Array,
-  plaintext: Uint8Array,
-  ad: Uint8Array,
-) {
+export async function aeadEncrypt(key: Uint8Array, plaintext: Uint8Array, ad: Uint8Array) {
   const cryptoKey = await importAesKey(key);
   const nonce = generateNonce();
   const normalizedPlaintext = normalizeBytes(plaintext);

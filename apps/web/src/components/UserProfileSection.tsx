@@ -1,4 +1,5 @@
 import type { SafeUser } from "@chat/core/types";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export function UserProfileSection({ user }: { user: SafeUser }) {
@@ -7,9 +8,7 @@ export function UserProfileSection({ user }: { user: SafeUser }) {
       <div className="relative h-8 w-8 bg-gray-50">
         <Avatar>
           <AvatarImage src={user.picture || ""} alt="@shadcn" />
-          <AvatarFallback>
-            {user.username ? user.username[0] : user.email[0]}
-          </AvatarFallback>
+          <AvatarFallback>{user.username ? user.username[0] : user.email[0]}</AvatarFallback>
         </Avatar>
       </div>
       <span className="sr-only">Your profile</span>

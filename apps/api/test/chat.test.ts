@@ -2,6 +2,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
+
 import { createServer } from "@/test/harness";
 
 let s: Awaited<ReturnType<typeof createServer>>;
@@ -17,8 +18,7 @@ async function client(member: Member) {
   const engine = await import("@chat/core/engine");
   const { sessionStore } = await import("@chat/core/session-store");
   const { cryptoStore, getCryptoDB } = await import("@chat/core/crypto-store");
-  const { trustStore, loadTrustContext } =
-    await import("@chat/core/trust-store");
+  const { trustStore, loadTrustContext } = await import("@chat/core/trust-store");
   const { ApiError } = await import("@chat/core/types");
   const P = await import("@chat/core/primitives");
   const { encodeBase64 } = await import("@chat/core/encoding");
@@ -36,10 +36,8 @@ async function client(member: Member) {
     fetchKeyBundle: (id) => call("POST", `/devices/${id}/bundle`, {}),
     getChatDevices: (id) => call("GET", `/devices/with/${id}`),
     getDeviceState: (id) => call("GET", `/devices/${id}/state`),
-    addOneTimePreKeys: (id, keys) =>
-      call("POST", `/devices/${id}/one-time-keys`, { keys }),
-    rotateSignedPreKey: (id, key) =>
-      call("POST", `/devices/${id}/signed-pre-key`, key),
+    addOneTimePreKeys: (id, keys) => call("POST", `/devices/${id}/one-time-keys`, { keys }),
+    rotateSignedPreKey: (id, key) => call("POST", `/devices/${id}/signed-pre-key`, key),
     sendMessage: (input) => call("POST", "/messages", input),
     syncMessages: (after) => call("GET", `/messages/sync?after=${after}`),
   });
@@ -79,8 +77,7 @@ async function client(member: Member) {
   await cryptoStore.saveDeviceId(String(deviceId));
 
   const me = member.user.id;
-  const queue = (to: Member, body: string) =>
-    engine.queueMessage(to.user, me, body);
+  const queue = (to: Member, body: string) => engine.queueMessage(to.user, me, body);
   return {
     net,
     engine,
@@ -95,16 +92,11 @@ async function client(member: Member) {
       return engine.flushOutbox();
     },
     sync: () => engine.syncMessages(me),
-    read: async (
-      contact: Member,
-      change = (m: any) => m,
-    ): Promise<string[]> => {
+    read: async (contact: Member, change = (m: any) => m): Promise<string[]> => {
       const out: any[] = [];
       let before = "";
       for (;;) {
-        const page = (
-          await member.get(`/messages?with=${contact.user.id}${before}`)
-        ).data;
+        const page = (await member.get(`/messages?with=${contact.user.id}${before}`)).data;
         out.unshift(...page.messages);
         if (!page.hasMore) break;
         before = `&before=${page.messages[0].id}`;
@@ -148,9 +140,7 @@ it("holds a conversation both can read, and the server can't", async () => {
   expect(friend.lastMessage.senderId).toBe(a.user.id);
   expect(await A.read(b)).toEqual(all);
   expect(await B.read(a)).toEqual(all);
-  const { rows } = await s.pg.query<{ content: string }>(
-    "SELECT content FROM chat_messages",
-  );
+  const { rows } = await s.pg.query<{ content: string }>("SELECT content FROM chat_messages");
   for (const { content } of rows) {
     expect(content).not.toMatch(/hello|hi back|third/);
   }
@@ -227,17 +217,11 @@ it("detects a server that changes who or what a message is", async () => {
   await A.send(b, "real");
   // Before it has ever been decrypted.
   const id = "00000000-0000-4000-8000-000000000000";
-  expect(await B.read(a, (m) => ({ ...m, clientMessageId: id }))).toEqual([
-    "!failed",
-  ]);
-  expect(await B.read(a, (m) => ({ ...m, recipientId: 999 }))).toEqual([
-    "!failed",
-  ]);
+  expect(await B.read(a, (m) => ({ ...m, clientMessageId: id }))).toEqual(["!failed"]);
+  expect(await B.read(a, (m) => ({ ...m, recipientId: 999 }))).toEqual(["!failed"]);
   expect(await B.read(a)).toEqual(["real"]);
   // And afterwards, when the text is in local history.
-  expect(await B.read(a, (m) => ({ ...m, content: "{}" }))).toEqual([
-    "!not-encrypted",
-  ]);
+  expect(await B.read(a, (m) => ({ ...m, content: "{}" }))).toEqual(["!not-encrypted"]);
   expect(
     await B.read(a, (m) => ({
       ...m,
@@ -256,9 +240,7 @@ it("never sends to a device injected after first contact", async () => {
     "SELECT content FROM chat_messages ORDER BY id",
   );
   for (const { content } of rows) {
-    expect(Object.keys(JSON.parse(content).recipients)).toEqual([
-      String(B.deviceId),
-    ]);
+    expect(Object.keys(JSON.parse(content).recipients)).toEqual([String(B.deviceId)]);
   }
   expect(ghost.deviceId).not.toBe(B.deviceId);
 });
@@ -307,8 +289,6 @@ it("refuses payloads for strangers' devices and from removed ones", async () => 
     password: "pw-alice-12345",
   });
   expect((await alice.post("/messages", bad)).status).toBe(400);
-  expect((await alice.call("DELETE", `/devices/${A.deviceId}`)).status).toBe(
-    200,
-  );
+  expect((await alice.call("DELETE", `/devices/${A.deviceId}`)).status).toBe(200);
   expect((await alice.post("/messages", input)).status).toBe(403);
 });

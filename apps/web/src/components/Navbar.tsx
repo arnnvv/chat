@@ -1,4 +1,5 @@
 import type { SafeUser } from "@chat/core/types";
+
 import { UserProfileDropdown } from "@/components/UserProfileDropdown";
 
 export function Navbar({ user }: { user: SafeUser | null }) {

@@ -1,11 +1,6 @@
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { type FormEvent, type KeyboardEvent, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+
 import { resendOTPForgotPassword, verifyOTPForgotPassword } from "@/actions";
 import { useRouter } from "@/lib/navigation";
 
@@ -43,9 +38,7 @@ export const ForgotOTP = ({ userEmail }: { userEmail: string }) => {
       const result = await verifyOTPForgotPassword(formData);
       if (result?.success) {
         toast.success(result.message);
-        router.push(
-          `/new-password/${encodeURI(userEmail).replace(/[?#/]/g, encodeURIComponent)}`,
-        );
+        router.push(`/new-password/${encodeURI(userEmail).replace(/[?#/]/g, encodeURIComponent)}`);
       } else {
         toast.error(result?.message || "Invalid OTP");
       }
@@ -113,13 +106,9 @@ export const ForgotOTP = ({ userEmail }: { userEmail: string }) => {
           className="text-sm text-blue-600 hover:text-blue-800 transition-colors 
           disabled:text-gray-400 disabled:cursor-not-allowed"
         >
-          {resendCooldown > 0
-            ? `Resend OTP in ${resendCooldown}s`
-            : "Didn't Receive OTP?"}
+          {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Didn't Receive OTP?"}
         </button>
-        <p className="text-gray-600 text-sm text-right">
-          The OTP was sent to {userEmail}.
-        </p>
+        <p className="text-gray-600 text-sm text-right">The OTP was sent to {userEmail}.</p>
       </div>
     </div>
   );

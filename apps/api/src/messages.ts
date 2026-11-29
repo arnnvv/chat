@@ -1,10 +1,8 @@
 import type { SendMessageInput } from "@chat/core/types";
-import {
-  isRatchetMessagePayload,
-  isRatchetRecipientPayload,
-} from "@chat/core/wire-format";
+import { isRatchetMessagePayload, isRatchetRecipientPayload } from "@chat/core/wire-format";
 import { and, asc, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
+
 import { devices, messages } from "@/db/schema";
 import { areFriends, notify, toMessage } from "@/friends";
 import { body, type Env, fail, id, limit, requireVerified } from "@/http";
@@ -33,12 +31,7 @@ messageRoutes.post("/messages", requireVerified, async (c) => {
     const [row] = await db
       .select()
       .from(messages)
-      .where(
-        and(
-          eq(messages.senderId, me),
-          eq(messages.clientMessageId, clientMessageId),
-        ),
-      );
+      .where(and(eq(messages.senderId, me), eq(messages.clientMessageId, clientMessageId)));
     return row;
   };
   // Before any other check: a retry must succeed even if, say, a device has
@@ -94,9 +87,7 @@ messageRoutes.post("/messages", requireVerified, async (c) => {
 
   // Ids only: ciphertext for many devices would exceed Pusher's event limit.
   const event = { id: row.id, senderId: me, recipientId: receiverId };
-  await Promise.all(
-    [me, receiverId].map((user) => notify(services, user, "message", event)),
-  );
+  await Promise.all([me, receiverId].map((user) => notify(services, user, "message", event)));
   return c.json(toMessage(row));
 });
 

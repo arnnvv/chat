@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+
 import { hasResetFor } from "@/actions";
 import { clearUnseen } from "@/chat";
 import { LoginFormSkeleton } from "@/components/auth/LoginFormSkeleton";
@@ -32,6 +33,7 @@ import { RequestsPage } from "@/routes/requests";
 import { SetupDevicePage } from "@/routes/setup-device";
 import { SignupPage } from "@/routes/signup";
 import { currentUser, useUser } from "@/session";
+
 import "@/styles.css";
 
 // These guards only decide what to show. The API checks every request itself.
@@ -90,9 +92,7 @@ const index = createRoute({
 });
 
 const AuthSkeleton = ({ children }: { children: ReactNode }) => (
-  <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
-    {children}
-  </div>
+  <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">{children}</div>
 );
 
 const login = createRoute({
@@ -147,9 +147,7 @@ const emailVerification = createRoute({
     if (user.verified) throw go("/");
     return user;
   },
-  component: () => (
-    <EmailVerificationPage email={emailVerification.useLoaderData().email} />
-  ),
+  component: () => <EmailVerificationPage email={emailVerification.useLoaderData().email} />,
 });
 const getUsername = createRoute({
   getParentRoute,
@@ -205,12 +203,7 @@ const requests = createRoute({
 const chat = createRoute({
   getParentRoute: () => dashboard,
   path: "chat/$chatId",
-  component: () => (
-    <ChatPage
-      chatId={chat.useParams().chatId}
-      user={dashboard.useLoaderData()}
-    />
-  ),
+  component: () => <ChatPage chatId={chat.useParams().chatId} user={dashboard.useLoaderData()} />,
 });
 
 const router = createRouter({

@@ -38,11 +38,7 @@ export class ObjectParser {
   private get(path: string[]): unknown {
     let value = this.data;
     for (const key of path) {
-      if (
-        typeof value !== "object" ||
-        value === null ||
-        !Object.hasOwn(value, key)
-      ) {
+      if (typeof value !== "object" || value === null || !Object.hasOwn(value, key)) {
         return undefined;
       }
       value = (value as Record<string, unknown>)[key];
@@ -67,8 +63,7 @@ export class ObjectParser {
       throw new ParseError(path, type, value);
     }
 
-    const isCorrectType =
-      type === "array" ? Array.isArray(value) : typeof value === type;
+    const isCorrectType = type === "array" ? Array.isArray(value) : typeof value === type;
 
     if (!isCorrectType) {
       throw new ParseError(path, type, value);

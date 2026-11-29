@@ -5,13 +5,7 @@ export interface ActionResult {
   message: string;
 }
 
-export const formControlTypes = [
-  "input",
-  "button",
-  "select",
-  "textarea",
-  "fieldset",
-] as const;
+export const formControlTypes = ["input", "button", "select", "textarea", "fieldset"] as const;
 
 export function isFormControl(
   element: ReactElement,

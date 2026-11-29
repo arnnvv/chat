@@ -7,8 +7,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@noble/curves": "2.4.0",

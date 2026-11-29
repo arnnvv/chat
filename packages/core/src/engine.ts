@@ -15,11 +15,7 @@ import {
   generateX25519KeyPair,
   type KeyPair,
 } from "@chat/core/primitives";
-import {
-  type DeviceSessions,
-  type OutboxRecord,
-  sessionStore,
-} from "@chat/core/session-store";
+import { type DeviceSessions, type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import {
   deviceKeys,
   isUsable,
@@ -152,9 +148,7 @@ async function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
     return locks.request(name, task) as Promise<T>;
   }
 
-  const previous = (fallbackLocks.get(name) ?? Promise.resolve()).catch(
-    () => undefined,
-  );
+  const previous = (fallbackLocks.get(name) ?? Promise.resolve()).catch(() => undefined);
   let release: (() => void) | undefined;
   const current = new Promise<void>((resolve) => {
     release = resolve;
@@ -179,14 +173,9 @@ function isBoundTo(session: RatchetSession, identityDHKey: Uint8Array) {
 }
 
 /** Holds several session locks, in a fixed order so nobody can deadlock. */
-async function withSessionLocks<T>(
-  deviceIds: number[],
-  task: () => Promise<T>,
-): Promise<T> {
+async function withSessionLocks<T>(deviceIds: number[], task: () => Promise<T>): Promise<T> {
   const [first, ...rest] = [...new Set(deviceIds)].sort((a, b) => a - b);
-  return first === undefined
-    ? task()
-    : withSessionLock(first, () => withSessionLocks(rest, task));
+  return first === undefined ? task() : withSessionLock(first, () => withSessionLocks(rest, task));
 }
 
 /**
@@ -207,9 +196,7 @@ async function encryptForTrustedDevice(
   const pinnedSigningKey = decodeBase64(device.identitySigningKey);
 
   const state = await sessionStore.getDeviceSessions(device.deviceId);
-  const boundSessions = state.sessions.filter((candidate) =>
-    isBoundTo(candidate, pinnedDHKey),
-  );
+  const boundSessions = state.sessions.filter((candidate) => isBoundTo(candidate, pinnedDHKey));
   let session = boundSessions.at(0);
   const olderSessions = boundSessions.slice(1);
 
@@ -217,10 +204,7 @@ async function encryptForTrustedDevice(
     const bundle = await api().fetchKeyBundle(device.deviceId);
     const bundleSigningKey = decodeBase64(bundle.identitySigningKey);
     const bundleDHKey = decodeBase64(bundle.identityDHKey);
-    if (
-      !equal(bundleSigningKey, pinnedSigningKey) ||
-      !equal(bundleDHKey, pinnedDHKey)
-    ) {
+    if (!equal(bundleSigningKey, pinnedSigningKey) || !equal(bundleDHKey, pinnedDHKey)) {
       throw new Error(
         "The server returned identity keys that don't match the ones stored for this contact.",
       );
@@ -252,17 +236,12 @@ async function encryptForTrustedDevice(
         : {}),
     };
 
-    session = initRatchetAsInitiator(
-      x3dhResult.sharedSecret,
-      signedPreKey,
-      device.deviceId,
-      {
-        associatedData: x3dhResult.associatedData,
-        remoteIdentityDHKey: pinnedDHKey,
-        handshakeEphemeralKey: x3dhResult.ephemeralPublicKey,
-        pendingPreKey,
-      },
-    );
+    session = initRatchetAsInitiator(x3dhResult.sharedSecret, signedPreKey, device.deviceId, {
+      associatedData: x3dhResult.associatedData,
+      remoteIdentityDHKey: pinnedDHKey,
+      handshakeEphemeralKey: x3dhResult.ephemeralPublicKey,
+      pendingPreKey,
+    });
   }
 
   const encrypted = await ratchetEncrypt(session, plaintext);
@@ -270,10 +249,7 @@ async function encryptForTrustedDevice(
     state: { ...state, sessions: [encrypted.session, ...olderSessions] },
     // Keep attaching the handshake until the other side replies, so losing
     // or reordering the first message doesn't break the session.
-    payload: envelopeToTransport(
-      encrypted.envelope,
-      encrypted.session.pendingPreKey ?? undefined,
-    ),
+    payload: envelopeToTransport(encrypted.envelope, encrypted.session.pendingPreKey ?? undefined),
   };
 }
 
@@ -285,27 +261,17 @@ async function createResponderSession(
 ) {
   const identityKeys = await sessionStore.getIdentityKeys();
   if (!identityKeys) {
-    throw new DecryptionError(
-      "failed",
-      "Identity keys are not available on this device.",
-    );
+    throw new DecryptionError("failed", "Identity keys are not available on this device.");
   }
 
-  const signedPreKey = await sessionStore.getSignedPreKey(
-    handshake.usedSignedPreKeyId,
-  );
+  const signedPreKey = await sessionStore.getSignedPreKey(handshake.usedSignedPreKeyId);
   if (!signedPreKey?.kemKeyPair) {
-    throw new DecryptionError(
-      "failed",
-      "Signed pre-key is unavailable for this message.",
-    );
+    throw new DecryptionError("failed", "Signed pre-key is unavailable for this message.");
   }
 
   let oneTimePreKeyPrivate: Uint8Array | null = null;
   if (handshake.usedOneTimePreKeyId !== undefined) {
-    const oneTimePreKey = await sessionStore.getOneTimePreKey(
-      handshake.usedOneTimePreKeyId,
-    );
+    const oneTimePreKey = await sessionStore.getOneTimePreKey(handshake.usedOneTimePreKeyId);
     if (!oneTimePreKey) {
       throw new DecryptionError(
         "failed",
@@ -325,19 +291,11 @@ async function createResponderSession(
     decodeBase64(handshake.kemCiphertext),
   );
 
-  return initRatchetAsResponder(
-    sharedSecret,
-    signedPreKey.keyPair,
-    senderDeviceId,
-    {
-      associatedData: buildAssociatedData(
-        senderIdentityDHKey,
-        identityKeys.dhKeyPair.publicKey,
-      ),
-      remoteIdentityDHKey: senderIdentityDHKey,
-      handshakeEphemeralKey: senderEphemeralKey,
-    },
-  );
+  return initRatchetAsResponder(sharedSecret, signedPreKey.keyPair, senderDeviceId, {
+    associatedData: buildAssociatedData(senderIdentityDHKey, identityKeys.dhKeyPair.publicKey),
+    remoteIdentityDHKey: senderIdentityDHKey,
+    handshakeEphemeralKey: senderEphemeralKey,
+  });
 }
 
 async function decryptRatchetConversationMessage(
@@ -347,17 +305,11 @@ async function decryptRatchetConversationMessage(
   const { message, currentUserId, contactId } = input;
   const payload = parseStoredMessagePayload(message.content);
   if (!isRatchetMessagePayload(payload)) {
-    throw new DecryptionError(
-      "not-encrypted",
-      "Message is not an end-to-end encrypted payload.",
-    );
+    throw new DecryptionError("not-encrypted", "Message is not an end-to-end encrypted payload.");
   }
 
   if (message.senderId !== currentUserId && message.senderId !== contactId) {
-    throw new DecryptionError(
-      "failed",
-      "Message sender is not part of this chat.",
-    );
+    throw new DecryptionError("failed", "Message sender is not part of this chat.");
   }
 
   const recipientPayload: unknown = payload.recipients[ownDeviceId];
@@ -377,11 +329,7 @@ async function decryptRatchetConversationMessage(
   const digest = messageDigest(message);
 
   const plaintext = await withSessionLock(senderDeviceId, async () => {
-    const cached = await sessionStore.getCachedMessage(
-      message.id,
-      ownDeviceId,
-      digest,
-    );
+    const cached = await sessionStore.getCachedMessage(message.id, ownDeviceId, digest);
     if (cached !== null) {
       return cached;
     }
@@ -408,18 +356,13 @@ async function decryptRatchetConversationMessage(
       pin = (await loadTrustContext()).pins.get(senderDeviceId);
     }
     if (!pin || pin.userId !== message.senderId) {
-      throw new DecryptionError(
-        "untrusted-sender",
-        "The sending device is not trusted.",
-      );
+      throw new DecryptionError("untrusted-sender", "The sending device is not trusted.");
     }
     const pinnedDHKey = decodeBase64(pin.identityDHKey);
 
     const envelope = transportToEnvelope(recipientPayload);
     const state = await sessionStore.getDeviceSessions(senderDeviceId);
-    const boundSessions = state.sessions.filter((session) =>
-      isBoundTo(session, pinnedDHKey),
-    );
+    const boundSessions = state.sessions.filter((session) => isBoundTo(session, pinnedDHKey));
     const usedHandshakes = [...state.usedHandshakes];
     let candidates = boundSessions;
     let consumedOneTimePreKeyId: number | undefined;
@@ -474,10 +417,7 @@ async function decryptRatchetConversationMessage(
       }
     }
     if (!decrypted) {
-      throw new DecryptionError(
-        "failed",
-        "No session with this device can decrypt the message.",
-      );
+      throw new DecryptionError("failed", "No session with this device can decrypt the message.");
     }
 
     let opened: ReturnType<typeof openEnvelope>;
@@ -531,20 +471,12 @@ export function signSignedPreKey(
 ) {
   return ed25519Sign(
     signingPrivateKey,
-    signedPreKeySignatureMessage(
-      identityDHPublicKey,
-      signedPreKeyPublicKey,
-      kemPublicKey,
-    ),
+    signedPreKeySignatureMessage(identityDHPublicKey, signedPreKeyPublicKey, kemPublicKey),
   );
 }
 
-export async function refillOneTimePreKeysIfNeeded(
-  deviceId: number,
-  knownCount?: number,
-) {
-  const existingCount =
-    knownCount ?? (await sessionStore.countOneTimePreKeys());
+export async function refillOneTimePreKeysIfNeeded(deviceId: number, knownCount?: number) {
+  const existingCount = knownCount ?? (await sessionStore.countOneTimePreKeys());
   if (existingCount >= OPK_REFILL_THRESHOLD) {
     return;
   }
@@ -562,9 +494,7 @@ export async function refillOneTimePreKeysIfNeeded(
   );
 }
 
-type PublishedSignedPreKey = NonNullable<
-  DeviceStateResponse["activeSignedPreKey"]
->;
+type PublishedSignedPreKey = NonNullable<DeviceStateResponse["activeSignedPreKey"]>;
 
 /** Whether what the server is handing out is current and usable by us. */
 function isPublishedPreKeyHealthy(
@@ -576,11 +506,7 @@ function isPublishedPreKeyHealthy(
   } | null,
   identityKeys: { signingKeyPair: KeyPair; dhKeyPair: KeyPair },
 ) {
-  if (
-    !published ||
-    !localActive?.kemKeyPair ||
-    published.keyId !== localActive.id
-  ) {
+  if (!published || !localActive?.kemKeyPair || published.keyId !== localActive.id) {
     return false;
   }
 
@@ -593,10 +519,7 @@ function isPublishedPreKeyHealthy(
     const publicKey = decodeBase64(published.publicKey);
     return (
       equal(publicKey, localActive.keyPair.publicKey) &&
-      equal(
-        decodeBase64(published.kemPublicKey),
-        localActive.kemKeyPair.publicKey,
-      ) &&
+      equal(decodeBase64(published.kemPublicKey), localActive.kemKeyPair.publicKey) &&
       verifySignedPreKey(
         identityKeys.signingKeyPair.publicKey,
         identityKeys.dhKeyPair.publicKey,
@@ -622,10 +545,7 @@ export async function maintainDeviceKeys(deviceId: number) {
     await sessionStore.pruneInactiveSignedPreKeys(SIGNED_PREKEY_GRACE_MS);
 
     const localCount = await sessionStore.countOneTimePreKeys();
-    await refillOneTimePreKeysIfNeeded(
-      deviceId,
-      Math.min(localCount, state.oneTimePreKeyCount),
-    );
+    await refillOneTimePreKeysIfNeeded(deviceId, Math.min(localCount, state.oneTimePreKeyCount));
   });
 }
 
@@ -686,10 +606,8 @@ export async function decryptConversationMessage(
   input: DecryptConversationMessageInput,
 ): Promise<{ plaintext: string; sentAt: number | null }> {
   const { message, currentUserId, contactId } = input;
-  const isOurs =
-    message.senderId === currentUserId && message.recipientId === contactId;
-  const isTheirs =
-    message.senderId === contactId && message.recipientId === currentUserId;
+  const isOurs = message.senderId === currentUserId && message.recipientId === contactId;
+  const isTheirs = message.senderId === contactId && message.recipientId === currentUserId;
   if (!isOurs && !isTheirs) {
     throw new DecryptionError("failed", "Message is not part of this chat.");
   }
@@ -731,9 +649,7 @@ export async function resolveMessageTargets(contact: {
   await trustStore.trustCertifiedOwnDevices(current.own);
   const trust = await loadTrustContext();
   const usablePin = (device: PublicDeviceInfo) =>
-    isUsable(trustStateFor(device, trust))
-      ? trust.pins.get(device.id)
-      : undefined;
+    isUsable(trustStateFor(device, trust)) ? trust.pins.get(device.id) : undefined;
 
   // A replaced key is never skipped quietly: the message would look sent.
   if (
@@ -779,8 +695,7 @@ export async function queueMessage(
         targets.map((device) => encryptForTrustedDevice(device, plaintext)),
       );
       const recipients: Record<number, RatchetRecipientPayload> = {};
-      const states: Array<{ remoteDeviceId: number; state: DeviceSessions }> =
-        [];
+      const states: Array<{ remoteDeviceId: number; state: DeviceSessions }> = [];
       let delivered = false;
       let firstError: unknown;
       results.forEach((result, index) => {
@@ -838,11 +753,7 @@ export async function flushOutbox(): Promise<OutboxResult> {
     for (const record of await sessionStore.listOutbox()) {
       try {
         const message = await api().sendMessage(record.input);
-        await sessionStore.completeOutbox(
-          record,
-          record.input.senderDeviceId,
-          message.id,
-        );
+        await sessionStore.completeOutbox(record, record.input.senderDeviceId, message.id);
         result.sent.push({ record, message });
       } catch (error) {
         if (!(error instanceof ApiError) || !error.permanent) {
@@ -874,9 +785,7 @@ export async function syncMessages(
       const page = await api().syncMessages(cursor);
       for (const message of page.messages) {
         const contactId =
-          message.senderId === currentUserId
-            ? message.recipientId
-            : message.senderId;
+          message.senderId === currentUserId ? message.recipientId : message.senderId;
         try {
           await decryptConversationMessage({
             message,

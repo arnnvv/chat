@@ -155,17 +155,11 @@ function serializeSession(session: RatchetSession): RatchetSessionRecord {
   return {
     remoteDeviceId: session.remoteDeviceId,
     dhKeyPair: serializeKeyPair(session.dhKeyPair),
-    remoteDHPublicKey: session.remoteDHPublicKey
-      ? encodeBase64(session.remoteDHPublicKey)
-      : null,
+    remoteDHPublicKey: session.remoteDHPublicKey ? encodeBase64(session.remoteDHPublicKey) : null,
     rootKey: encodeBase64(session.rootKey),
-    sendingChainKey: session.sendingChainKey
-      ? encodeBase64(session.sendingChainKey)
-      : null,
+    sendingChainKey: session.sendingChainKey ? encodeBase64(session.sendingChainKey) : null,
     sendMessageNumber: session.sendMessageNumber,
-    receivingChainKey: session.receivingChainKey
-      ? encodeBase64(session.receivingChainKey)
-      : null,
+    receivingChainKey: session.receivingChainKey ? encodeBase64(session.receivingChainKey) : null,
     recvMessageNumber: session.recvMessageNumber,
     previousSendingChainLength: session.previousSendingChainLength,
     associatedData: encodeBase64(session.associatedData),
@@ -184,17 +178,11 @@ function deserializeSession(session: RatchetSessionRecord): RatchetSession {
   return {
     remoteDeviceId: session.remoteDeviceId,
     dhKeyPair: deserializeKeyPair(session.dhKeyPair),
-    remoteDHPublicKey: session.remoteDHPublicKey
-      ? decodeBase64(session.remoteDHPublicKey)
-      : null,
+    remoteDHPublicKey: session.remoteDHPublicKey ? decodeBase64(session.remoteDHPublicKey) : null,
     rootKey: decodeBase64(session.rootKey),
-    sendingChainKey: session.sendingChainKey
-      ? decodeBase64(session.sendingChainKey)
-      : null,
+    sendingChainKey: session.sendingChainKey ? decodeBase64(session.sendingChainKey) : null,
     sendMessageNumber: session.sendMessageNumber,
-    receivingChainKey: session.receivingChainKey
-      ? decodeBase64(session.receivingChainKey)
-      : null,
+    receivingChainKey: session.receivingChainKey ? decodeBase64(session.receivingChainKey) : null,
     recvMessageNumber: session.recvMessageNumber,
     previousSendingChainLength: session.previousSendingChainLength,
     skippedKeys: new Map(
@@ -224,20 +212,14 @@ function waitForTransaction(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () =>
-      reject(transaction.error ?? new Error("The change was refused."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("The change was refused."));
   });
 }
 
-function toDeviceRecord(
-  remoteDeviceId: number,
-  state: DeviceSessions,
-): DeviceSessionsRecord {
+function toDeviceRecord(remoteDeviceId: number, state: DeviceSessions): DeviceSessionsRecord {
   return {
     remoteDeviceId,
-    sessions: state.sessions
-      .slice(0, MAX_SESSIONS_PER_DEVICE)
-      .map(serializeSession),
+    sessions: state.sessions.slice(0, MAX_SESSIONS_PER_DEVICE).map(serializeSession),
     usedHandshakes: state.usedHandshakes,
   };
 }
@@ -322,9 +304,7 @@ export const sessionStore = {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
-    const record = (await waitForRequest(store.get(id))) as
-      | SignedPreKeyRecord
-      | undefined;
+    const record = (await waitForRequest(store.get(id))) as SignedPreKeyRecord | undefined;
     await waitForTransaction(transaction);
 
     if (!record) {
@@ -333,9 +313,7 @@ export const sessionStore = {
 
     return {
       keyPair: deserializeKeyPair(record.keyPair),
-      kemKeyPair: record.kemKeyPair
-        ? deserializeKeyPair(record.kemKeyPair)
-        : null,
+      kemKeyPair: record.kemKeyPair ? deserializeKeyPair(record.kemKeyPair) : null,
       signature: decodeBase64(record.signature),
       createdAt: record.createdAt,
       isActive: record.isActive,
@@ -346,9 +324,7 @@ export const sessionStore = {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
-    const record = (await waitForRequest(store.get(id))) as
-      | SignedPreKeyRecord
-      | undefined;
+    const record = (await waitForRequest(store.get(id))) as SignedPreKeyRecord | undefined;
     if (record) {
       store.put({
         ...record,
@@ -368,9 +344,7 @@ export const sessionStore = {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
-    const records = (await waitForRequest(
-      store.getAll(),
-    )) as SignedPreKeyRecord[];
+    const records = (await waitForRequest(store.getAll())) as SignedPreKeyRecord[];
     const now = Date.now();
 
     for (const record of records) {
@@ -397,9 +371,7 @@ export const sessionStore = {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
-    const records = (await waitForRequest(
-      store.getAll(),
-    )) as SignedPreKeyRecord[];
+    const records = (await waitForRequest(store.getAll())) as SignedPreKeyRecord[];
     await waitForTransaction(transaction);
 
     const active = records
@@ -413,9 +385,7 @@ export const sessionStore = {
     return {
       id: active.id,
       keyPair: deserializeKeyPair(active.keyPair),
-      kemKeyPair: active.kemKeyPair
-        ? deserializeKeyPair(active.kemKeyPair)
-        : null,
+      kemKeyPair: active.kemKeyPair ? deserializeKeyPair(active.kemKeyPair) : null,
       signature: decodeBase64(active.signature),
       createdAt: active.createdAt,
     };
@@ -440,9 +410,7 @@ export const sessionStore = {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
-    const record = (await waitForRequest(store.get(id))) as
-      | OneTimePreKeyRecord
-      | undefined;
+    const record = (await waitForRequest(store.get(id))) as OneTimePreKeyRecord | undefined;
     await waitForTransaction(transaction);
 
     return record ? deserializeKeyPair(record.keyPair) : null;
@@ -451,16 +419,12 @@ export const sessionStore = {
   countOneTimePreKeys: async () => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readonly");
-    const count = await waitForRequest(
-      transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME).count(),
-    );
+    const count = await waitForRequest(transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME).count());
     await waitForTransaction(transaction);
     return count;
   },
 
-  getDeviceSessions: async (
-    remoteDeviceId: number,
-  ): Promise<DeviceSessions> => {
+  getDeviceSessions: async (remoteDeviceId: number): Promise<DeviceSessions> => {
     const db = await getCryptoDB();
     const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readonly");
     const record = (await waitForRequest(
@@ -476,9 +440,7 @@ export const sessionStore = {
   saveDeviceSessions: async (remoteDeviceId: number, state: DeviceSessions) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readwrite");
-    transaction
-      .objectStore(RATCHET_SESSION_STORE_NAME)
-      .put(toDeviceRecord(remoteDeviceId, state));
+    transaction.objectStore(RATCHET_SESSION_STORE_NAME).put(toDeviceRecord(remoteDeviceId, state));
     await waitForTransaction(transaction);
   },
 
@@ -508,9 +470,7 @@ export const sessionStore = {
 
     // Once a signed pre-key is gone its handshakes can't be accepted anyway.
     const liveSignedPreKeys = new Set(
-      await waitForRequest(
-        transaction.objectStore(SIGNED_PREKEY_STORE_NAME).getAllKeys(),
-      ),
+      await waitForRequest(transaction.objectStore(SIGNED_PREKEY_STORE_NAME).getAllKeys()),
     );
     transaction.objectStore(RATCHET_SESSION_STORE_NAME).put(
       toDeviceRecord(input.remoteDeviceId, {
@@ -520,17 +480,9 @@ export const sessionStore = {
         ),
       }),
     );
-    putCachedMessage(
-      transaction,
-      input.ownDeviceId,
-      input.messageId,
-      input.cached,
-      "abort",
-    );
+    putCachedMessage(transaction, input.ownDeviceId, input.messageId, input.cached, "abort");
     if (input.consumedOneTimePreKeyId !== undefined) {
-      transaction
-        .objectStore(ONE_TIME_PREKEY_STORE_NAME)
-        .delete(input.consumedOneTimePreKeyId);
+      transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME).delete(input.consumedOneTimePreKeyId);
     }
     await done;
   },
@@ -545,9 +497,9 @@ export const sessionStore = {
     const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readwrite");
     const store = transaction.objectStore(MESSAGE_CACHE_STORE_NAME);
     const done = waitForTransaction(transaction);
-    const record = (await waitForRequest(
-      store.get(`${deviceId}:${messageId}`),
-    )) as MessageCacheRecord | undefined;
+    const record = (await waitForRequest(store.get(`${deviceId}:${messageId}`))) as
+      | MessageCacheRecord
+      | undefined;
     if (record && record.digest === undefined) {
       // History from before the upgrade: bind it to the message it is shown
       // for now, so it can't move to another one later.
@@ -598,16 +550,9 @@ export const sessionStore = {
   },
 
   /** Moves a sent message from the outbox into history in one step. */
-  completeOutbox: async (
-    record: OutboxRecord,
-    ownDeviceId: number,
-    messageId: number,
-  ) => {
+  completeOutbox: async (record: OutboxRecord, ownDeviceId: number, messageId: number) => {
     const db = await getCryptoDB();
-    const transaction = db.transaction(
-      [OUTBOX_STORE_NAME, MESSAGE_CACHE_STORE_NAME],
-      "readwrite",
-    );
+    const transaction = db.transaction([OUTBOX_STORE_NAME, MESSAGE_CACHE_STORE_NAME], "readwrite");
     transaction.objectStore(OUTBOX_STORE_NAME).delete(record.id);
     // The id comes from the server, so it must not displace existing text.
     putCachedMessage(

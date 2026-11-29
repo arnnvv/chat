@@ -1,11 +1,8 @@
 import Skeleton from "react-loading-skeleton";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
+
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/seperator";
+
 import "react-loading-skeleton/dist/skeleton.css";
 
 export function SignupFormSkeleton() {
@@ -40,9 +37,7 @@ export function SignupFormSkeleton() {
               <Separator className="w-full" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-gray-100 px-2 text-muted-foreground">
-                Or sign up with
-              </span>
+              <span className="bg-gray-100 px-2 text-muted-foreground">Or sign up with</span>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">

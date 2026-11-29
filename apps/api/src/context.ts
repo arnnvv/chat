@@ -1,4 +1,5 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+
 import type { Config } from "@/config";
 import type * as schema from "@/db/schema";
 

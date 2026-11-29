@@ -1,15 +1,7 @@
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
-  plugins: [
-    "typescript",
-    "unicorn",
-    "oxc",
-    "react",
-    "jsx-a11y",
-    "import",
-    "vitest",
-  ],
+  plugins: ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import", "vitest"],
   categories: { correctness: "error", suspicious: "error", perf: "warn" },
   options: { typeAware: true },
   ignorePatterns: ["**/dist/**", "**/.vercel/**", ".next/**", "next-env.d.ts"],
@@ -36,10 +28,7 @@ export default defineConfig({
     // JSX needs no React import with the automatic runtime.
     "react/react-in-jsx-scope": "off",
     // Stylesheets are imported for their effect.
-    "import/no-unassigned-import": [
-      "error",
-      { allow: ["**/*.css", "fake-indexeddb/auto"] },
-    ],
+    "import/no-unassigned-import": ["error", { allow: ["**/*.css", "fake-indexeddb/auto"] }],
   },
   overrides: [
     {

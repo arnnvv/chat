@@ -15,9 +15,7 @@ export function NotFound() {
           404
         </h1>
         <div className="inline-block">
-          <h2 className="text-sm/[49px] font-normal">
-            This page could not be found.
-          </h2>
+          <h2 className="text-sm/[49px] font-normal">This page could not be found.</h2>
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { decryptConversationMessage } from "@chat/core/engine";
 import type { Friend, Message, SafeUser } from "@chat/core/types";
 import { Lock } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
+
 import { useChat } from "@/chat";
 
 export const RecentChatPreview = ({
@@ -14,9 +15,7 @@ export const RecentChatPreview = ({
   friend: Friend;
 }) => {
   const { revision } = useChat();
-  const [previewText, setPreviewText] = useState<string | JSX.Element>(
-    "Loading message...",
-  );
+  const [previewText, setPreviewText] = useState<string | JSX.Element>("Loading message...");
 
   useEffect(() => {
     let cancelled = false;

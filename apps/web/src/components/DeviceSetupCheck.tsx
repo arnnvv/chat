@@ -1,22 +1,15 @@
 import type { SafeUser } from "@chat/core/types";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+
 import { checkDevice, deviceReady } from "@/chat";
 import { OtherAccount } from "@/components/OtherAccount";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useRouter } from "@/lib/navigation";
 
-export function DeviceSetupCheck({
-  user,
-  children,
-}: {
-  user: SafeUser;
-  children: ReactNode;
-}) {
+export function DeviceSetupCheck({ user, children }: { user: SafeUser; children: ReactNode }) {
   const router = useRouter();
-  const [state, setState] = useState<
-    "checking" | "ready" | "failed" | "other-account"
-  >("checking");
+  const [state, setState] = useState<"checking" | "ready" | "failed" | "other-account">("checking");
 
   const check = useCallback(async () => {
     try {

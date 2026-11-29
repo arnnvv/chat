@@ -1,11 +1,6 @@
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { type FormEvent, type KeyboardEvent, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+
 import { resendOTPAction, verifyOTPAction } from "@/actions";
 import { useRouter } from "@/lib/navigation";
 
@@ -110,13 +105,9 @@ export function OTPInput({ userEmail }: { userEmail: string }) {
           disabled={isResendPending || resendCooldown > 0}
           className="text-sm text-blue-600 hover:text-blue-800 transition-colors disabled:text-gray-400 disabled:cursor-not-allowed"
         >
-          {resendCooldown > 0
-            ? `Resend OTP in ${resendCooldown}s`
-            : "Didn't Receive OTP?"}
+          {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Didn't Receive OTP?"}
         </button>
-        <p className="text-gray-600 text-sm text-right">
-          The OTP was sent to {userEmail}.
-        </p>
+        <p className="text-gray-600 text-sm text-right">The OTP was sent to {userEmail}.</p>
       </div>
     </div>
   );

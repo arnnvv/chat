@@ -1,4 +1,5 @@
 import type { SafeUser } from "@chat/core/types";
+
 import { useChat } from "@/chat";
 import { ChatInterface } from "@/components/ChatInterface";
 import { ChatLoading } from "@/routes/chat-loading";
@@ -11,9 +12,7 @@ export function ChatPage({ chatId, user }: { chatId: string; user: SafeUser }) {
     ? friends.find(({ id }) => id !== user.id && ids.has(id))
     : undefined;
   if (friend) {
-    return (
-      <ChatInterface key={friend.id} chatPartner={friend} sessionUser={user} />
-    );
+    return <ChatInterface key={friend.id} chatPartner={friend} sessionUser={user} />;
   }
   return loaded ? <NotFound /> : <ChatLoading />;
 }

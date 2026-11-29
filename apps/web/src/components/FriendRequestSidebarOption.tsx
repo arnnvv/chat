@@ -1,4 +1,5 @@
 import { User } from "lucide-react";
+
 import { useChat } from "@/chat";
 import { Link } from "@/lib/navigation";
 

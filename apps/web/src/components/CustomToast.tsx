@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Link } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -55,11 +56,7 @@ export const CustomToast = ({
       href={href}
       className="flex-grow p-4"
     >
-      <ToastContent
-        senderName={senderName}
-        senderMessage={senderMessage}
-        image={image}
-      />
+      <ToastContent senderName={senderName} senderMessage={senderMessage} image={image} />
     </Link>
     <div className="flex-shrink-0 border-l border-gray-200">
       <button

@@ -95,10 +95,7 @@ export interface ChatTransport {
   fetchKeyBundle(deviceId: number): Promise<KeyBundleResponse>;
   getChatDevices(contactId: number): Promise<ChatDevices>;
   getDeviceState(deviceId: number): Promise<DeviceStateResponse>;
-  addOneTimePreKeys(
-    deviceId: number,
-    keys: OneTimePreKeyInput[],
-  ): Promise<void>;
+  addOneTimePreKeys(deviceId: number, keys: OneTimePreKeyInput[]): Promise<void>;
   rotateSignedPreKey(deviceId: number, key: SignedPreKeyInput): Promise<void>;
   sendMessage(input: SendMessageInput): Promise<Message>;
   syncMessages(after: number): Promise<{ messages: Message[]; done: boolean }>;
@@ -115,11 +112,7 @@ export class ApiError extends Error {
 
   /** The server understood and refused, so retrying the same thing is futile. */
   get permanent() {
-    return (
-      this.status >= 400 &&
-      this.status < 500 &&
-      ![401, 408, 425, 429].includes(this.status)
-    );
+    return this.status >= 400 && this.status < 500 && ![401, 408, 425, 429].includes(this.status);
   }
 }
 

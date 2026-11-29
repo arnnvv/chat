@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+
 import { encodeBase32UpperCaseNoPadding } from "@chat/core/encoding";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
+
 import type { Services } from "@/context";
 import {
   devices,
@@ -57,12 +59,7 @@ async function sendCode(services: Services, user: User, purpose: Purpose) {
   await services.sendMail(user.email, "Your OTP", `Your OTP is ${code}`);
 }
 
-async function consumeCode(
-  services: Services,
-  userId: number,
-  purpose: Purpose,
-  code: string,
-) {
+async function consumeCode(services: Services, userId: number, purpose: Purpose, code: string) {
   // Counts the attempt before looking at the code, so parallel guesses can't
   // share one attempt.
   const [request] = await services.db
@@ -127,11 +124,7 @@ function isUniqueViolation(error: unknown): boolean {
   return code === "23505" || (cause !== undefined && isUniqueViolation(cause));
 }
 
-const byIp = async (
-  c: Context<Env>,
-  action: string,
-  max: number,
-): Promise<void> =>
+const byIp = async (c: Context<Env>, action: string, max: number): Promise<void> =>
   limit(c.get("services"), `${action}:${clientIp(c)}`, max, 600);
 
 export const auth = new Hono<Env>();
@@ -214,10 +207,7 @@ auth.post("/auth/verify", requireUser, async (c) => {
   if (!(await consumeCode(services, user.id, "verify", code))) {
     fail(400, "Invalid or expired verification code");
   }
-  await services.db
-    .update(users)
-    .set({ verified: true })
-    .where(eq(users.id, user.id));
+  await services.db.update(users).set({ verified: true }).where(eq(users.id, user.id));
   return c.json({ message: "Email verified successfully" });
 });
 
@@ -289,14 +279,9 @@ auth.post("/auth/password/reset", async (c) => {
       // Only the mailbox owner gets here, and they didn't make these.
       await tx.delete(devices).where(eq(devices.userId, userId));
     }
-    await tx
-      .update(users)
-      .set({ password_hash, verified: true })
-      .where(eq(users.id, userId));
+    await tx.update(users).set({ password_hash, verified: true }).where(eq(users.id, userId));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
-    await tx
-      .delete(passwordResetTokens)
-      .where(eq(passwordResetTokens.userId, userId));
+    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
   });
   return c.json({ message: "Password successfully reset" });
 });
@@ -318,10 +303,7 @@ auth.post("/me/username", requireUser, async (c) => {
   const name = username((await body(c)).username);
   await limit(services, `username:${user.id}`, 10, 3600);
   try {
-    await services.db
-      .update(users)
-      .set({ username: name })
-      .where(eq(users.id, user.id));
+    await services.db.update(users).set({ username: name }).where(eq(users.id, user.id));
   } catch (error) {
     if (isUniqueViolation(error)) {
       fail(409, "Username already taken");
@@ -335,8 +317,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 /** Decided by content: the name and type a browser sends prove nothing. */
 function imageType(bytes: Uint8Array) {
-  const ascii = (from: number, to: number) =>
-    String.fromCharCode(...bytes.subarray(from, to));
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "jpeg";
   }

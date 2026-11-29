@@ -16,11 +16,7 @@ import {
 
 export const createTable = pgTableCreator((name: string) => `chat_${name}`);
 
-export const friendReqStatusEnum = pgEnum("friend_req_status", [
-  "pending",
-  "accepted",
-  "declined",
-]);
+export const friendReqStatusEnum = pgEnum("friend_req_status", ["pending", "accepted", "declined"]);
 
 export const users = createTable(
   "users",
@@ -54,9 +50,7 @@ export const devices = createTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     publicKey: text("public_key").notNull(),
-    identitySigningPublicKey: text("identity_signing_public_key")
-      .notNull()
-      .default(""),
+    identitySigningPublicKey: text("identity_signing_public_key").notNull().default(""),
     name: varchar("name", { length: 100 }).notNull(),
     passkeyCertificate: text("passkey_certificate"),
     createdAt: timestamp("created_at", {
@@ -66,9 +60,7 @@ export const devices = createTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("user_id_pub_key_idx").on(table.userId, table.publicKey),
-  ],
+  (table) => [uniqueIndex("user_id_pub_key_idx").on(table.userId, table.publicKey)],
 );
 
 export const devicesRelations = relations(devices, ({ many, one }) => ({
@@ -101,24 +93,21 @@ export const sessions = createTable("sessions", {
 
 export type Session = typeof sessions.$inferSelect;
 
-export const emailVerificationRequests = createTable(
-  "email_verification_request",
-  {
-    id: serial("id").primaryKey(),
-    userId: integer("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    email: text("email").notNull(),
-    /** SHA-256 of the code. */
-    code: text("code").notNull(),
-    purpose: text("purpose").notNull().default("verify"),
-    attempts: integer("attempts").notNull().default(0),
-    expiresAt: timestamp("expires_at", {
-      withTimezone: true,
-      mode: "date",
-    }).notNull(),
-  },
-);
+export const emailVerificationRequests = createTable("email_verification_request", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  /** SHA-256 of the code. */
+  code: text("code").notNull(),
+  purpose: text("purpose").notNull().default("verify"),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+});
 
 /** Proof that someone entered a reset code. Single use. */
 export const passwordResetTokens = createTable("password_reset_tokens", {
@@ -142,8 +131,7 @@ export const rateLimits = createTable("rate_limits", {
   }).notNull(),
 });
 
-export type EmailVerificationRequest =
-  typeof emailVerificationRequests.$inferSelect;
+export type EmailVerificationRequest = typeof emailVerificationRequests.$inferSelect;
 
 export const friendRequests = createTable(
   "friend_requests",
@@ -169,12 +157,7 @@ export const friendRequests = createTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    index("friend_requests_recipient_status_idx").on(
-      table.recipientId,
-      table.status,
-    ),
-  ],
+  (table) => [index("friend_requests_recipient_status_idx").on(table.recipientId, table.status)],
 );
 
 export type FriendRequest = typeof friendRequests.$inferSelect;
@@ -207,10 +190,7 @@ export const messages = createTable(
     ),
     index("messages_recipient_id_idx").on(table.recipientId, table.id),
     index("messages_sender_id_idx").on(table.senderId, table.id),
-    uniqueIndex("messages_sender_client_id_idx").on(
-      table.senderId,
-      table.clientMessageId,
-    ),
+    uniqueIndex("messages_sender_client_id_idx").on(table.senderId, table.clientMessageId),
   ],
 );
 
@@ -236,12 +216,7 @@ export const signedPreKeys = createTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    uniqueIndex("device_signed_prekeys_device_key_idx").on(
-      table.deviceId,
-      table.keyId,
-    ),
-  ],
+  (table) => [uniqueIndex("device_signed_prekeys_device_key_idx").on(table.deviceId, table.keyId)],
 );
 
 export type SignedPreKey = typeof signedPreKeys.$inferSelect;
@@ -264,10 +239,7 @@ export const oneTimePreKeys = createTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("device_one_time_prekeys_device_key_idx").on(
-      table.deviceId,
-      table.keyId,
-    ),
+    uniqueIndex("device_one_time_prekeys_device_key_idx").on(table.deviceId, table.keyId),
   ],
 );
 

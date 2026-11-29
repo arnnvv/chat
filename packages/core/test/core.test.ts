@@ -1,10 +1,7 @@
 import "fake-indexeddb/auto";
 import { encodeBase64 } from "@chat/core/encoding";
 import { messageDigest, openEnvelope, sealEnvelope } from "@chat/core/envelope";
-import {
-  generateEd25519KeyPair,
-  generateX25519KeyPair,
-} from "@chat/core/primitives";
+import { generateEd25519KeyPair, generateX25519KeyPair } from "@chat/core/primitives";
 import type { PublicDeviceInfo } from "@chat/core/types";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,10 +101,7 @@ describe("trust", () => {
     const prefix = decodeBase64("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgA=");
     const spki = () =>
       encodeBase64(
-        concat(
-          prefix.slice(0, 26),
-          p256.getPublicKey(p256.utils.randomSecretKey(), false),
-        ),
+        concat(prefix.slice(0, 26), p256.getPublicKey(p256.utils.randomSecretKey(), false)),
       );
     const make = (id: number) => {
       const signing = generateEd25519KeyPair();
@@ -172,13 +166,9 @@ describe("trust", () => {
       );
       return safety.generateSafetyNumber(parties.own, parties.contact);
     };
-    expect(number(alice, 8, [alice], [bob])).toBe(
-      number(bob, 5, [bob], [alice]),
-    );
+    expect(number(alice, 8, [alice], [bob])).toBe(number(bob, 5, [bob], [alice]));
     // The server shows the same invented device to both of them.
-    expect(number(alice, 8, [alice, ghost], [bob])).not.toBe(
-      number(bob, 5, [bob], [alice, ghost]),
-    );
+    expect(number(alice, 8, [alice, ghost], [bob])).not.toBe(number(bob, 5, [bob], [alice, ghost]));
     void trust;
   });
 });
@@ -201,9 +191,7 @@ describe("local history", () => {
     const other = messageDigest({ ...message, senderId: 99 });
     expect(await sessions.getCachedMessage(123, 1, other)).toBeNull();
     await expect(commit("replaced", other)).rejects.toThrow();
-    expect((await sessions.getCachedMessage(123, 1, digest))?.plaintext).toBe(
-      "secret",
-    );
+    expect((await sessions.getCachedMessage(123, 1, digest))?.plaintext).toBe("secret");
   });
 
   it("keeps history from before the upgrade, then binds it", async () => {
@@ -222,9 +210,7 @@ describe("local history", () => {
       tx.oncomplete = resolve;
     });
     const digest = messageDigest(message);
-    expect((await sessions.getCachedMessage(5, 1, digest))?.plaintext).toBe(
-      "old",
-    );
+    expect((await sessions.getCachedMessage(5, 1, digest))?.plaintext).toBe("old");
     expect(await sessions.getCachedMessage(5, 1, "other")).toBeNull();
   });
 });

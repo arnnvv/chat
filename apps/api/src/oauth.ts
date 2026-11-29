@@ -1,7 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+
 import type { Services } from "@/context";
 import { devices, sessions, type User, users } from "@/db/schema";
 import { validateIdToken } from "@/google-id-token";
@@ -49,15 +51,8 @@ async function json(url: string, init: RequestInit): Promise<unknown> {
   return response.json();
 }
 
-async function googleProfile(
-  idToken: string,
-  clientId: string,
-  nonce: string,
-): Promise<Profile> {
-  const claims = (await validateIdToken(idToken, clientId, nonce)) as Record<
-    string,
-    unknown
-  >;
+async function googleProfile(idToken: string, clientId: string, nonce: string): Promise<Profile> {
+  const claims = (await validateIdToken(idToken, clientId, nonce)) as Record<string, unknown>;
   if (
     claims.email_verified !== true ||
     typeof claims.email !== "string" ||
@@ -106,8 +101,7 @@ export async function upsertOAuthUser(
   profile: Profile,
 ): Promise<User> {
   const column = provider === "google" ? users.googleId : users.githubId;
-  const idField =
-    provider === "google" ? { googleId: profile.id } : { githubId: profile.id };
+  const idField = provider === "google" ? { googleId: profile.id } : { githubId: profile.id };
 
   return services.db.transaction(async (tx) => {
     const [known] = await tx.select().from(users).where(eq(column, profile.id));
@@ -150,10 +144,7 @@ export async function upsertOAuthUser(
     }
 
     const base = `${provider}-${profile.name}`;
-    const [taken] = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.username, base));
+    const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.username, base));
     const [created] = await tx
       .insert(users)
       .values({
@@ -213,9 +204,7 @@ for (const provider of ["google", "github"] as const) {
   oauth.get(`/login/${provider}/callback`, async (c) => {
     const services = c.get("services");
     const { config } = services;
-    const [state, verifier, nonce] = (
-      getCookie(c, cookie(c, provider)) ?? ""
-    ).split(".");
+    const [state, verifier, nonce] = (getCookie(c, cookie(c, provider)) ?? "").split(".");
     deleteCookie(c, cookie(c, provider), cookieOptions(c));
     const code = c.req.query("code");
     const returned = c.req.query("state");

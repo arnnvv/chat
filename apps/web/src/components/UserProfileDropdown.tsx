@@ -1,5 +1,6 @@
 import type { SafeUser } from "@chat/core/types";
 import { LogOut, Upload } from "lucide-react";
+
 import { signOutAction, uploadFile } from "@/actions";
 import { FileInput } from "@/components/FileInput";
 import { SignOutFormComponent } from "@/components/SignOutForm";

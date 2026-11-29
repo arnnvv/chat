@@ -70,12 +70,7 @@ export function buildAssociatedData(
 }
 
 function deriveSharedSecret(dhParts: Uint8Array[]) {
-  return hkdfDerive(
-    concat(X3DH_KDF_PREFIX, ...dhParts),
-    ZERO_SALT,
-    X3DH_INFO,
-    32,
-  );
+  return hkdfDerive(concat(X3DH_KDF_PREFIX, ...dhParts), ZERO_SALT, X3DH_INFO, 32);
 }
 
 /** The signature covers the DH identity key, tying it to the signing key. */
@@ -93,26 +88,11 @@ export function verifySignedPreKey(
   );
 }
 
-export function initiateX3DH(
-  ownIdentityDH: KeyPair,
-  remoteBundle: KeyBundle,
-): X3DHResult {
-  assertLength(
-    remoteBundle.identityKey,
-    ED25519_PUBLIC_KEY_LENGTH,
-    "Remote identity key",
-  );
-  assertLength(
-    remoteBundle.signedPreKeySig,
-    ED25519_SIGNATURE_LENGTH,
-    "Signed pre-key signature",
-  );
+export function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle): X3DHResult {
+  assertLength(remoteBundle.identityKey, ED25519_PUBLIC_KEY_LENGTH, "Remote identity key");
+  assertLength(remoteBundle.signedPreKeySig, ED25519_SIGNATURE_LENGTH, "Signed pre-key signature");
   if (remoteBundle.oneTimePreKey) {
-    assertLength(
-      remoteBundle.oneTimePreKey,
-      X25519_KEY_LENGTH,
-      "One-time pre-key",
-    );
+    assertLength(remoteBundle.oneTimePreKey, X25519_KEY_LENGTH, "One-time pre-key");
   }
 
   const isValidSignature = verifySignedPreKey(
@@ -135,9 +115,7 @@ export function initiateX3DH(
   ];
 
   if (remoteBundle.oneTimePreKey) {
-    dhParts.push(
-      x25519DH(ephemeralKeyPair.privateKey, remoteBundle.oneTimePreKey),
-    );
+    dhParts.push(x25519DH(ephemeralKeyPair.privateKey, remoteBundle.oneTimePreKey));
   }
 
   // Both halves go into the KDF, so an attacker has to break X25519 and ML-KEM.
@@ -147,15 +125,10 @@ export function initiateX3DH(
   return {
     sharedSecret: deriveSharedSecret(dhParts),
     kemCiphertext: kem.cipherText,
-    associatedData: buildAssociatedData(
-      ownIdentityDH.publicKey,
-      remoteBundle.identityDHKey,
-    ),
+    associatedData: buildAssociatedData(ownIdentityDH.publicKey, remoteBundle.identityDHKey),
     ephemeralPublicKey: ephemeralKeyPair.publicKey,
     usedSignedPreKeyId: remoteBundle.signedPreKeyId,
-    usedOneTimePreKeyId: remoteBundle.oneTimePreKey
-      ? remoteBundle.oneTimePreKeyId
-      : undefined,
+    usedOneTimePreKeyId: remoteBundle.oneTimePreKey ? remoteBundle.oneTimePreKeyId : undefined,
   };
 }
 

@@ -1,7 +1,4 @@
-import type {
-  EncryptedEnvelope,
-  MessageHeader,
-} from "@chat/core/double-ratchet";
+import type { EncryptedEnvelope, MessageHeader } from "@chat/core/double-ratchet";
 import { decodeBase64, encodeBase64 } from "@chat/core/encoding";
 
 const X25519_KEY_LENGTH = 32;
@@ -42,21 +39,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isUint32(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= MAX_UINT32
-  );
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_UINT32;
 }
 
 function isKeyId(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= MAX_KEY_ID
-  );
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_KEY_ID;
 }
 
 function decodesToLength(value: unknown, length: number) {
@@ -77,14 +64,11 @@ function isX3DHTransportData(value: unknown): value is X3DHTransportData {
     decodesToLength(value.senderEphemeralKey, X25519_KEY_LENGTH) &&
     decodesToLength(value.kemCiphertext, KEM_CIPHERTEXT_LENGTH) &&
     isKeyId(value.usedSignedPreKeyId) &&
-    (value.usedOneTimePreKeyId === undefined ||
-      isKeyId(value.usedOneTimePreKeyId))
+    (value.usedOneTimePreKeyId === undefined || isKeyId(value.usedOneTimePreKeyId))
   );
 }
 
-export function isRatchetRecipientPayload(
-  value: unknown,
-): value is RatchetRecipientPayload {
+export function isRatchetRecipientPayload(value: unknown): value is RatchetRecipientPayload {
   if (!isRecord(value) || !isRecord(value.header)) {
     return false;
   }
@@ -101,9 +85,7 @@ export function isRatchetRecipientPayload(
   );
 }
 
-export function isRatchetMessagePayload(
-  payload: unknown,
-): payload is RatchetMessagePayload {
+export function isRatchetMessagePayload(payload: unknown): payload is RatchetMessagePayload {
   return (
     isRecord(payload) &&
     payload.v === 2 &&
@@ -129,9 +111,7 @@ export function envelopeToTransport(
 }
 
 /** Throws if the payload is malformed; callers should validate first. */
-export function transportToEnvelope(
-  payload: RatchetRecipientPayload,
-): EncryptedEnvelope {
+export function transportToEnvelope(payload: RatchetRecipientPayload): EncryptedEnvelope {
   if (!isRatchetRecipientPayload(payload)) {
     throw new Error("Malformed ratchet message.");
   }

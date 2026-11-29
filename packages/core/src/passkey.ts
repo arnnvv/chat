@@ -1,14 +1,5 @@
-import {
-  decodeBase64,
-  decodeBase64urlIgnorePadding,
-  encodeBase64,
-} from "@chat/core/encoding";
-import {
-  concat,
-  ed25519Sign,
-  ed25519Verify,
-  equal,
-} from "@chat/core/primitives";
+import { decodeBase64, decodeBase64urlIgnorePadding, encodeBase64 } from "@chat/core/encoding";
+import { concat, ed25519Sign, ed25519Verify, equal } from "@chat/core/primitives";
 import { p256 } from "@noble/curves/nist.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
@@ -53,9 +44,7 @@ const USER_PRESENT = 0x01;
 const USER_VERIFIED = 0x04;
 const ES256 = -7;
 // DER prefix of an uncompressed P-256 SubjectPublicKeyInfo.
-const P256_SPKI_PREFIX = decodeBase64(
-  "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgA=",
-).slice(0, 26);
+const P256_SPKI_PREFIX = decodeBase64("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgA=").slice(0, 26);
 
 export function deviceChallenge(keys: CertifiedKeys) {
   return sha256(
@@ -66,19 +55,13 @@ export function deviceChallenge(keys: CertifiedKeys) {
 }
 
 function pointFromSpki(spki: Uint8Array) {
-  if (
-    spki.length !== 91 ||
-    !equal(spki.slice(0, 26), P256_SPKI_PREFIX) ||
-    spki[26] !== 0x04
-  ) {
+  if (spki.length !== 91 || !equal(spki.slice(0, 26), P256_SPKI_PREFIX) || spki[26] !== 0x04) {
     throw new Error("Not a P-256 public key.");
   }
   return spki.slice(26);
 }
 
-export function parseCertificate(
-  value: string | null | undefined,
-): PasskeyProof | null {
+export function parseCertificate(value: string | null | undefined): PasskeyProof | null {
   if (!value || value.length > 4096) {
     return null;
   }
@@ -158,15 +141,9 @@ export function verifyCertificate(
       clientData.crossOrigin === true ||
       clientData.origin !== relyingParty.origin ||
       typeof clientData.challenge !== "string" ||
-      !equal(
-        decodeBase64urlIgnorePadding(clientData.challenge),
-        deviceChallenge(keys),
-      ) ||
+      !equal(decodeBase64urlIgnorePadding(clientData.challenge), deviceChallenge(keys)) ||
       authenticatorData.length < 37 ||
-      !equal(
-        authenticatorData.slice(0, 32),
-        sha256(encoder.encode(relyingParty.rpId)),
-      ) ||
+      !equal(authenticatorData.slice(0, 32), sha256(encoder.encode(relyingParty.rpId))) ||
       (flags & USER_PRESENT) === 0 ||
       (flags & USER_VERIFIED) === 0
     ) {
@@ -224,9 +201,7 @@ export async function createPasskey(keys: CertifiedKeys, username: string) {
       attestation: "none",
     },
   })) as PublicKeyCredential | null;
-  const response = credential?.response as
-    | AuthenticatorAttestationResponse
-    | undefined;
+  const response = credential?.response as AuthenticatorAttestationResponse | undefined;
   const publicKey = response?.getPublicKey();
   if (!publicKey) {
     throw new Error("This device could not create a passkey.");
@@ -274,9 +249,7 @@ export async function certifyDevice(input: {
     if (verifyCertificate(certificate, input.keys, relyingParty)) {
       return {
         certificate,
-        firstDevice: response.userHandle
-          ? new Uint8Array(response.userHandle)
-          : null,
+        firstDevice: response.userHandle ? new Uint8Array(response.userHandle) : null,
       };
     }
   }

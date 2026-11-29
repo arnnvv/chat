@@ -9,24 +9,14 @@ export function NewPasswordPage({ email }: { email: string }) {
     <div className="flex items-center justify-center min-h-screen bg-background p-4">
       <div className="w-full max-w-md space-y-8">
         <div className="text-center">
-          <h2 className="mt-6 text-3xl font-extrabold text-black">
-            Reset Password
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Enter a new password for {email}
-          </p>
+          <h2 className="mt-6 text-3xl font-extrabold text-black">Reset Password</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Enter a new password for {email}</p>
         </div>
-        <AuthFormComponent
-          action={resetPasswordAction}
-          onSuccessRedirect="/login"
-        >
+        <AuthFormComponent action={resetPasswordAction} onSuccessRedirect="/login">
           <input type="hidden" name="email" value={email} />
           <div className="space-y-6">
             <div>
-              <Label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <Label htmlFor="password" className="block text-sm font-medium text-gray-700">
                 New Password
               </Label>
               <Input
@@ -39,10 +29,7 @@ export function NewPasswordPage({ email }: { email: string }) {
               />
             </div>
             <div>
-              <Label
-                htmlFor="confirmPassword"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <Label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700">
                 Confirm New Password
               </Label>
               <Input
