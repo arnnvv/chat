@@ -8,9 +8,12 @@ import { decodeBase64, encodeBase64 } from "../encoding";
 import type { PublicDeviceInfo } from "../safe-user";
 import {
   currentRelyingParty,
+  deviceChallenge,
   parseCertificate,
   verifyCertificate,
+  verifyVouch,
 } from "./passkey";
+import { equal } from "./primitives";
 import { sessionStore } from "./session-store";
 
 /**
@@ -99,7 +102,12 @@ export function certifyingPasskey(device: PublicDeviceInfo) {
   const keys = deviceKeys(device);
   const certificate = parseCertificate(device.passkeyCertificate);
   const relyingParty = currentRelyingParty();
-  if (!keys || !certificate || !relyingParty) {
+  if (
+    !keys ||
+    !certificate ||
+    "deviceSignature" in certificate ||
+    !relyingParty
+  ) {
     return null;
   }
   return verifyCertificate(
@@ -111,15 +119,31 @@ export function certifyingPasskey(device: PublicDeviceInfo) {
     : null;
 }
 
-/** The passkey to compare and store for a user: that of their oldest device. */
-export function passkeyOf(devices: PublicDeviceInfo[]) {
+/** The passkey this device names as its account's. Not proof of anything. */
+function vouchedPasskey(device: PublicDeviceInfo) {
+  const keys = deviceKeys(device);
+  const proof = parseCertificate(device.passkeyCertificate);
+  return keys &&
+    proof &&
+    "deviceSignature" in proof &&
+    verifyVouch(proof, { userId: device.userId, ...keys })
+    ? proof.passkeyPublicKey
+    : null;
+}
+
+function introducedPasskey(devices: PublicDeviceInfo[]) {
   for (const device of [...devices].sort((a, b) => a.id - b.id)) {
-    const publicKey = certifyingPasskey(device);
+    const publicKey = certifyingPasskey(device) ?? vouchedPasskey(device);
     if (publicKey) {
-      return publicKey;
+      return { device, publicKey };
     }
   }
   return null;
+}
+
+/** The passkey to compare and store for a user: that of their oldest device. */
+export function passkeyOf(devices: PublicDeviceInfo[]) {
+  return introducedPasskey(devices)?.publicKey ?? null;
 }
 
 function toPin(
@@ -233,9 +257,13 @@ export const trustStore = {
         (pin) => pin.userId === userId && pin.verifiedAt !== null,
       );
       let passkey = passkeys.find((entry) => entry.userId === userId);
+      // The one device that introduced the passkey is accepted with it.
+      let introducerId: number | undefined;
       if (!passkey && !verified) {
-        const publicKey = passkeyOf(theirs);
-        if (publicKey) {
+        const introduced = introducedPasskey(theirs);
+        if (introduced) {
+          const { publicKey } = introduced;
+          introducerId = introduced.device.id;
           passkey = { userId, publicKey, verifiedAt: null, own: false };
           stores.passkeys.put(passkey);
         }
@@ -248,7 +276,9 @@ export const trustStore = {
       for (const device of theirs) {
         if (
           known.has(device.id) ||
-          (passkey && certifyingPasskey(device) !== passkey.publicKey)
+          (passkey &&
+            device.id !== introducerId &&
+            certifyingPasskey(device) !== passkey.publicKey)
         ) {
           continue;
         }
@@ -283,15 +313,32 @@ export const trustStore = {
       }
     }),
 
-  /** Remembers the passkey the user just used on this browser. */
-  saveOwnPasskey: (userId: number, publicKey: string) =>
+  /**
+   * Remembers the passkey the user just used on this browser, and trusts the
+   * device whose fingerprint was read back from inside that passkey.
+   */
+  saveOwnPasskey: (
+    userId: number,
+    publicKey: string,
+    firstDevice: Uint8Array | null = null,
+    ownDevices: PublicDeviceInfo[] = [],
+  ) =>
     updateTrust((_, stores) => {
-      stores.passkeys.put({
-        userId,
-        publicKey,
-        verifiedAt: Date.now(),
-        own: true,
-      });
+      const verifiedAt = Date.now();
+      stores.passkeys.put({ userId, publicKey, verifiedAt, own: true });
+      for (const device of ownDevices) {
+        const keys = deviceKeys(device);
+        const pin = toPin(device, verifiedAt);
+        if (
+          firstDevice &&
+          keys &&
+          pin &&
+          device.userId === userId &&
+          equal(deviceChallenge({ userId, ...keys }), firstDevice)
+        ) {
+          stores.pins.put(pin);
+        }
+      }
     }),
 };
 

@@ -383,9 +383,9 @@ async function decryptRatchetConversationMessage(
       const current = await getChatDevicesAction(contact.id);
       await trustStore.trustOnFirstUse(
         contact.id,
-        (current?.contact ?? []).filter(
-          (device) => device.id === senderDeviceId,
-        ),
+        // All of them: whichever device introduced the passkey must be seen
+        // together with it.
+        current?.contact ?? [],
       );
       pin = (await loadTrustContext()).pins.get(senderDeviceId);
     }

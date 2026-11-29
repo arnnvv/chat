@@ -28,11 +28,11 @@ import {
   signSignedPreKey,
 } from "@/lib/crypto/client";
 import {
-  type CreatedPasskey,
   certifyDevice,
   createPasskey,
-  type PasskeyCertificate,
+  type PasskeyProof,
   passkeysAvailable,
+  vouchForPasskey,
 } from "@/lib/crypto/passkey";
 import {
   generateEd25519KeyPair,
@@ -44,6 +44,7 @@ import { sessionStore } from "@/lib/crypto/session-store";
 import { trustStore } from "@/lib/crypto/trust-store";
 import { cryptoStore } from "@/lib/crypto-store";
 import { encodeBase64 } from "@/lib/encoding";
+import type { PublicDeviceInfo } from "@/lib/safe-user";
 
 function describeBrowser() {
   const agent = navigator.userAgent;
@@ -65,7 +66,9 @@ interface PreparedPasskeySetup {
 
 interface CertifiedPasskey {
   userId: number;
-  certificate: PasskeyCertificate;
+  certificate: PasskeyProof;
+  firstDevice: Uint8Array | null;
+  ownDevices: PublicDeviceInfo[];
   signingKeyPair: KeyPair;
   identityDhKeyPair: KeyPair;
 }
@@ -87,7 +90,7 @@ export default function SetupDevicePage() {
   // Everything a passkey prompt needs is loaded up front, so the prompt can
   // open straight from the click.
   const [prepared, setPrepared] = useState<PreparedPasskeySetup | null>(null);
-  const [created, setCreated] = useState<CreatedPasskey | null>(null);
+  const [approved, setApproved] = useState<CertifiedPasskey | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,44 +137,65 @@ export default function SetupDevicePage() {
     };
   }, []);
 
-  const needsNewPasskey =
-    prepared?.account.passkeyPublicKeys.length === 0 && !created;
+  const needsNewPasskey = prepared?.account.passkeyPublicKeys.length === 0;
 
-  const handlePasskey = () => {
-    if (!prepared) {
+  // True while a passkey prompt is open, so a second click can't start another.
+  const [isPrompting, setIsPrompting] = useState(false);
+
+  const handlePasskey = async () => {
+    if (!prepared || isPrompting) {
       return;
     }
     const { account, signingKeyPair, identityDhKeyPair } = prepared;
+    const keys = {
+      userId: account.userId,
+      identitySigningKey: encodeBase64(signingKeyPair.publicKey),
+      identityDHKey: encodeBase64(identityDhKeyPair.publicKey),
+    };
+    setIsPrompting(true);
 
-    // The prompt is started before the transition, with nothing awaited first.
-    if (needsNewPasskey) {
-      createPasskey(account.userId, account.username)
-        .then((passkey) => {
-          setCreated(passkey);
-          toast.success("Passkey created. Now confirm it to finish.");
-        })
-        .catch(showSetupError);
-      return;
-    }
+    // Nothing may be awaited before the prompt, or Safari refuses it.
+    try {
+      if (approved) {
+        setUpDevice(approved);
+        return;
+      }
 
-    certifyDevice({
-      keys: {
-        userId: account.userId,
-        identitySigningKey: encodeBase64(signingKeyPair.publicKey),
-        identityDHKey: encodeBase64(identityDhKeyPair.publicKey),
-      },
-      knownPublicKeys: account.passkeyPublicKeys,
-      created: created ?? undefined,
-    })
-      .then((certificate) =>
-        setUpDevice({
+      let result: CertifiedPasskey;
+      if (needsNewPasskey) {
+        const publicKey = await createPasskey(keys, account.username);
+        result = {
           userId: account.userId,
-          certificate,
+          certificate: vouchForPasskey(
+            keys,
+            signingKeyPair.privateKey,
+            publicKey,
+          ),
+          firstDevice: null,
+          ownDevices: [],
           signingKeyPair,
           identityDhKeyPair,
-        }),
-      )
-      .catch(showSetupError);
+        };
+      } else {
+        result = {
+          userId: account.userId,
+          ...(await certifyDevice({
+            keys,
+            knownPublicKeys: account.passkeyPublicKeys,
+          })),
+          ownDevices: account.devices,
+          signingKeyPair,
+          identityDhKeyPair,
+        };
+      }
+      // Kept so that retrying a failed upload doesn't prompt again.
+      setApproved(result);
+      setUpDevice(result);
+    } catch (error) {
+      showSetupError(error);
+    } finally {
+      setIsPrompting(false);
+    }
   };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -249,6 +273,8 @@ export default function SetupDevicePage() {
           await trustStore.saveOwnPasskey(
             passkey.userId,
             passkey.certificate.passkeyPublicKey,
+            passkey.firstDevice,
+            passkey.ownDevices,
           );
         }
         toast.success("Device setup complete.");
@@ -279,12 +305,14 @@ export default function SetupDevicePage() {
               <Button
                 type="button"
                 className="w-full"
-                isLoading={isPending || (!prepared && !loadFailed)}
+                isLoading={
+                  isPending || isPrompting || (!prepared && !loadFailed)
+                }
                 disabled={!prepared}
                 onClick={handlePasskey}
               >
-                {created
-                  ? "Confirm passkey to finish"
+                {approved
+                  ? "Retry"
                   : needsNewPasskey
                     ? "Create a passkey"
                     : "Set up with your passkey"}

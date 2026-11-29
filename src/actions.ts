@@ -13,9 +13,10 @@ import {
   validateSessionToken,
 } from "./lib/auth";
 import {
-  type PasskeyCertificate,
+  type PasskeyProof,
   parseCertificate,
   verifyCertificate,
+  verifyVouch,
 } from "./lib/crypto/passkey";
 import {
   isRatchetMessagePayload,
@@ -1202,7 +1203,7 @@ type PublishKeyBundleInput = {
   deviceName: string;
   signedPreKey: SignedPreKeyInput;
   oneTimePreKeys: OneTimePreKeyInput[];
-  passkeyCertificate?: PasskeyCertificate;
+  passkeyCertificate?: PasskeyProof;
 };
 
 function isNonEmptyString(value: unknown): value is string {
@@ -1332,18 +1333,20 @@ export async function publishKeyBundleAction(
       const origin = (await headers()).get("origin");
       const serialized = JSON.stringify(input.passkeyCertificate);
       const certificate = parseCertificate(serialized);
+      const keys = {
+        userId: user.id,
+        identitySigningKey: input.identitySigningPublicKey,
+        identityDHKey: input.devicePublicKey,
+      };
       if (
-        !origin ||
         !certificate ||
-        !verifyCertificate(
-          certificate,
-          {
-            userId: user.id,
-            identitySigningKey: input.identitySigningPublicKey,
-            identityDHKey: input.devicePublicKey,
-          },
-          { origin, rpId: new URL(origin).hostname },
-        )
+        !("deviceSignature" in certificate
+          ? verifyVouch(certificate, keys)
+          : origin !== null &&
+            verifyCertificate(certificate, keys, {
+              origin,
+              rpId: new URL(origin).hostname,
+            }))
       ) {
         return { success: false, message: "Invalid passkey signature." };
       }
@@ -1775,6 +1778,7 @@ export async function getPasskeySetupAction(): Promise<{
   userId: number;
   username: string;
   passkeyPublicKeys: string[];
+  devices: PublicDeviceInfo[];
 } | null> {
   if (!(await globalGETRateLimit())) {
     return null;
@@ -1784,7 +1788,6 @@ export async function getPasskeySetupAction(): Promise<{
     const user = await requireAuthenticatedUser();
     const owned = await db.query.devices.findMany({
       where: eq(devices.userId, user.id),
-      columns: { passkeyCertificate: true },
     });
     const keys = owned
       .map((device) => parseCertificate(device.passkeyCertificate))
@@ -1795,6 +1798,7 @@ export async function getPasskeySetupAction(): Promise<{
       userId: user.id,
       username: user.username,
       passkeyPublicKeys: [...new Set(keys)],
+      devices: owned.map(toPublicDevice),
     };
   } catch {
     return null;

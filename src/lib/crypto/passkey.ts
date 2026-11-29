@@ -5,7 +5,7 @@ import {
   decodeBase64urlIgnorePadding,
   encodeBase64,
 } from "../encoding";
-import { concat, equal } from "./primitives";
+import { concat, ed25519Sign, ed25519Verify, equal } from "./primitives";
 
 /**
  * A passkey assertion over one device's identity keys. Anyone holding the
@@ -18,6 +18,18 @@ export interface PasskeyCertificate {
   clientDataJSON: string;
   signature: string;
 }
+
+/**
+ * Published by the device that created the passkey. Its own key names the
+ * passkey, which needs no prompt. This introduces a passkey to people who
+ * trust the device; it is never a reason to trust the device.
+ */
+export interface PasskeyVouch {
+  passkeyPublicKey: string;
+  deviceSignature: string;
+}
+
+export type PasskeyProof = PasskeyCertificate | PasskeyVouch;
 
 export interface CertifiedKeys {
   userId: number;
@@ -61,12 +73,21 @@ function pointFromSpki(spki: Uint8Array) {
 
 export function parseCertificate(
   value: string | null | undefined,
-): PasskeyCertificate | null {
+): PasskeyProof | null {
   if (!value || value.length > 4096) {
     return null;
   }
   try {
-    const parsed = JSON.parse(value) as PasskeyCertificate;
+    const parsed = JSON.parse(value) as PasskeyCertificate & PasskeyVouch;
+    if (
+      typeof parsed?.passkeyPublicKey === "string" &&
+      typeof parsed.deviceSignature === "string"
+    ) {
+      return {
+        passkeyPublicKey: parsed.passkeyPublicKey,
+        deviceSignature: parsed.deviceSignature,
+      };
+    }
     return typeof parsed?.passkeyPublicKey === "string" &&
       typeof parsed.authenticatorData === "string" &&
       typeof parsed.clientDataJSON === "string" &&
@@ -75,6 +96,38 @@ export function parseCertificate(
       : null;
   } catch {
     return null;
+  }
+}
+
+function vouchMessage(keys: CertifiedKeys, passkeyPublicKey: string) {
+  return encoder.encode(
+    `chat/passkey-vouch/v1\n${keys.userId}\n${keys.identitySigningKey}\n${keys.identityDHKey}\n${passkeyPublicKey}`,
+  );
+}
+
+export function vouchForPasskey(
+  keys: CertifiedKeys,
+  signingPrivateKey: Uint8Array,
+  passkeyPublicKey: string,
+): PasskeyVouch {
+  return {
+    passkeyPublicKey,
+    deviceSignature: encodeBase64(
+      ed25519Sign(signingPrivateKey, vouchMessage(keys, passkeyPublicKey)),
+    ),
+  };
+}
+
+export function verifyVouch(vouch: PasskeyVouch, keys: CertifiedKeys) {
+  try {
+    pointFromSpki(decodeBase64(vouch.passkeyPublicKey));
+    return ed25519Verify(
+      decodeBase64(keys.identitySigningKey),
+      vouchMessage(keys, vouch.passkeyPublicKey),
+      decodeBase64(vouch.deviceSignature),
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -143,24 +196,17 @@ function toBuffer(bytes: Uint8Array) {
   return Uint8Array.from(bytes).buffer;
 }
 
-export interface CreatedPasskey {
-  id: ArrayBuffer;
-  publicKey: string;
-}
-
 /**
- * Safari allows one passkey prompt per click and needs the page focused, so
- * creating and signing are separate steps, each started by its own click.
+ * Creates the account's passkey, returning its public key. The fingerprint of
+ * this device's keys is stored inside the passkey as its user handle, so later
+ * devices learn which device was first from the passkey, not the server.
  */
-export async function createPasskey(
-  userId: number,
-  username: string,
-): Promise<CreatedPasskey> {
+export async function createPasskey(keys: CertifiedKeys, username: string) {
   const credential = (await navigator.credentials.create({
     publicKey: {
       rp: { id: window.location.hostname, name: "Chat" },
       user: {
-        id: toBuffer(encoder.encode(`chat-user-${userId}`)),
+        id: toBuffer(deviceChallenge(keys)),
         name: username,
         displayName: username,
       },
@@ -177,41 +223,34 @@ export async function createPasskey(
     | AuthenticatorAttestationResponse
     | undefined;
   const publicKey = response?.getPublicKey();
-  if (!credential || !publicKey) {
+  if (!publicKey) {
     throw new Error("This device could not create a passkey.");
   }
-  return {
-    id: credential.rawId,
-    publicKey: encodeBase64(new Uint8Array(publicKey)),
-  };
+  return encodeBase64(new Uint8Array(publicKey));
 }
 
 /**
- * Asks the user's passkey to approve this device's keys. Pass `created` for a
- * passkey made a moment ago; otherwise `knownPublicKeys` are the passkeys the
- * server lists, and the signature shows which one the user really holds.
- * Must be called directly from a click, before anything slow is awaited.
+ * Asks an existing passkey to approve this device's keys. The signature shows
+ * which of the passkeys the server lists the user really holds. Must be called
+ * directly from a click, before anything slow is awaited.
  */
 export async function certifyDevice(input: {
   keys: CertifiedKeys;
   knownPublicKeys: string[];
-  created?: CreatedPasskey;
-}): Promise<PasskeyCertificate> {
+}): Promise<{
+  certificate: PasskeyCertificate;
+  firstDevice: Uint8Array | null;
+}> {
   const relyingParty = currentRelyingParty();
   if (!relyingParty || !passkeysAvailable()) {
     throw new Error("Passkeys aren't available in this browser.");
   }
 
-  const { created } = input;
-  const challenge = deviceChallenge(input.keys);
   const assertion = (await navigator.credentials.get({
     publicKey: {
       rpId: relyingParty.rpId,
-      challenge: toBuffer(challenge),
+      challenge: toBuffer(deviceChallenge(input.keys)),
       userVerification: "required",
-      ...(created
-        ? { allowCredentials: [{ type: "public-key", id: created.id }] }
-        : {}),
     },
   })) as PublicKeyCredential | null;
   if (!assertion) {
@@ -225,12 +264,15 @@ export async function certifyDevice(input: {
     signature: encodeBase64(new Uint8Array(response.signature)),
   };
 
-  for (const passkeyPublicKey of created
-    ? [created.publicKey]
-    : input.knownPublicKeys) {
+  for (const passkeyPublicKey of input.knownPublicKeys) {
     const certificate = { passkeyPublicKey, ...signed };
     if (verifyCertificate(certificate, input.keys, relyingParty)) {
-      return certificate;
+      return {
+        certificate,
+        firstDevice: response.userHandle
+          ? new Uint8Array(response.userHandle)
+          : null,
+      };
     }
   }
   throw new Error("That passkey doesn't belong to this account.");
