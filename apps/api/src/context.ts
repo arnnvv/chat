@@ -1,9 +1,5 @@
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-
 import type { Config } from "@/config";
-import type * as schema from "@/db/schema";
-
-export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+import type { Db } from "@/db";
 
 /** Everything outside this process, so tests can replace it. */
 export interface Services {

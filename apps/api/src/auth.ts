@@ -1,18 +1,10 @@
 import { randomBytes } from "node:crypto";
 
 import { encodeBase32UpperCaseNoPadding } from "@chat/core/encoding";
-import { and, eq, gt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 
 import type { Services } from "@/context";
-import {
-  devices,
-  emailVerificationRequests,
-  passwordResetTokens,
-  sessions,
-  type User,
-  users,
-} from "@/db/schema";
+import type { UserRow } from "@/db/rows";
 import {
   body,
   clientIp,
@@ -36,25 +28,19 @@ type Purpose = "verify" | "reset";
 
 const normalizeCode = (code: string) => code.trim().toUpperCase();
 
-async function sendCode(services: Services, user: User, purpose: Purpose) {
+async function sendCode(services: Services, user: UserRow, purpose: Purpose) {
   await limit(services, `mail:${user.id}`, 5, 3600);
   const code = encodeBase32UpperCaseNoPadding(new Uint8Array(randomBytes(5)));
-  await services.db.transaction(async (tx) => {
-    await tx
-      .delete(emailVerificationRequests)
-      .where(
-        and(
-          eq(emailVerificationRequests.userId, user.id),
-          eq(emailVerificationRequests.purpose, purpose),
-        ),
-      );
-    await tx.insert(emailVerificationRequests).values({
-      userId: user.id,
-      email: user.email,
-      purpose,
-      code: sha256Hex(code),
-      expiresAt: new Date(Date.now() + CODE_TTL_MS),
-    });
+  const expiresAt = new Date(Date.now() + CODE_TTL_MS);
+  await services.db.transaction(async (sql) => {
+    await sql`
+      DELETE FROM chat_email_verification_request
+      WHERE user_id = ${user.id} AND purpose = ${purpose}
+    `;
+    await sql`
+      INSERT INTO chat_email_verification_request (user_id, email, purpose, code, expires_at)
+      VALUES (${user.id}, ${user.email}, ${purpose}, ${sha256Hex(code)}, ${expiresAt})
+    `;
   });
   await services.sendMail(user.email, "Your OTP", `Your OTP is ${code}`);
 }
@@ -62,17 +48,12 @@ async function sendCode(services: Services, user: User, purpose: Purpose) {
 async function consumeCode(services: Services, userId: number, purpose: Purpose, code: string) {
   // Counts the attempt before looking at the code, so parallel guesses can't
   // share one attempt.
-  const [request] = await services.db
-    .update(emailVerificationRequests)
-    .set({ attempts: sql`${emailVerificationRequests.attempts} + 1` })
-    .where(
-      and(
-        eq(emailVerificationRequests.userId, userId),
-        eq(emailVerificationRequests.purpose, purpose),
-        gt(emailVerificationRequests.expiresAt, new Date()),
-      ),
-    )
-    .returning();
+  const [request] = await services.db<{ id: number; attempts: number; code: string }>`
+    UPDATE chat_email_verification_request
+    SET attempts = attempts + 1
+    WHERE user_id = ${userId} AND purpose = ${purpose} AND expires_at > ${new Date()}
+    RETURNING id, attempts, code
+  `;
   if (
     !request ||
     request.attempts > MAX_CODE_ATTEMPTS ||
@@ -80,19 +61,17 @@ async function consumeCode(services: Services, userId: number, purpose: Purpose,
   ) {
     return false;
   }
-  const deleted = await services.db
-    .delete(emailVerificationRequests)
-    .where(eq(emailVerificationRequests.id, request.id))
-    .returning({ id: emailVerificationRequests.id });
+  const deleted = await services.db`
+    DELETE FROM chat_email_verification_request WHERE id = ${request.id} RETURNING id
+  `;
   return deleted.length === 1;
 }
 
 async function findByEmail(services: Services, address: string) {
-  const [user] = await services.db
-    .select()
-    .from(users)
-    .where(sql`lower(${users.email}) = ${address}`);
-  return user as User | undefined;
+  const [user] = await services.db<UserRow>`
+    SELECT * FROM chat_users WHERE lower(email) = ${address}
+  `;
+  return user as UserRow | undefined;
 }
 
 async function newPassword(services: Services, value: unknown) {
@@ -118,11 +97,9 @@ function username(value: unknown) {
   return name;
 }
 
-/** Postgres error 23505, which drizzle wraps in `cause`. */
-function isUniqueViolation(error: unknown): boolean {
-  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
-  return code === "23505" || (cause !== undefined && isUniqueViolation(cause));
-}
+/** Postgres error 23505. */
+const isUniqueViolation = (error: unknown) =>
+  (error as { code?: unknown } | null)?.code === "23505";
 
 const byIp = async (c: Context<Env>, action: string, max: number) =>
   limit(c.get("services"), `${action}:${clientIp(c)}`, max, 600);
@@ -166,19 +143,17 @@ auth.post("/auth/signup", async (c) => {
   }
   const password_hash = await newPassword(services, input.password);
 
-  const [existingName] = await services.db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.username, name));
+  const [existingName] = await services.db`SELECT id FROM chat_users WHERE username = ${name}`;
   if (existingName) {
     fail(409, "Username is already taken");
   }
-  let user: User;
+  let user: UserRow;
   try {
-    [user] = await services.db
-      .insert(users)
-      .values({ username: name, email: address, password_hash })
-      .returning();
+    [user] = await services.db<UserRow>`
+      INSERT INTO chat_users (username, email, password_hash)
+      VALUES (${name}, ${address}, ${password_hash})
+      RETURNING *
+    `;
   } catch (error) {
     // Someone else took one of them in the meantime.
     if (isUniqueViolation(error)) {
@@ -207,7 +182,7 @@ auth.post("/auth/verify", requireUser, async (c) => {
   if (!(await consumeCode(services, user.id, "verify", code))) {
     fail(400, "Invalid or expired verification code");
   }
-  await services.db.update(users).set({ verified: true }).where(eq(users.id, user.id));
+  await services.db`UPDATE chat_users SET verified = true WHERE id = ${user.id}`;
   return c.json({ message: "Email verified successfully" });
 });
 
@@ -244,11 +219,10 @@ auth.post("/auth/password/verify", async (c) => {
     fail(400, "Invalid or expired verification code");
   }
   const token = randomToken();
-  await services.db.insert(passwordResetTokens).values({
-    id: sha256Hex(token),
-    userId: user.id,
-    expiresAt: new Date(Date.now() + CODE_TTL_MS),
-  });
+  await services.db`
+    INSERT INTO chat_password_reset_tokens (id, user_id, expires_at)
+    VALUES (${sha256Hex(token)}, ${user.id}, ${new Date(Date.now() + CODE_TTL_MS)})
+  `;
   return c.json({ token, message: "Email verified successfully" });
 });
 
@@ -260,28 +234,28 @@ auth.post("/auth/password/reset", async (c) => {
   // Checked before spending the token, so a weak choice can be corrected.
   const password_hash = await newPassword(services, input.password);
 
-  await services.db.transaction(async (tx) => {
-    const [reset] = await tx
-      .delete(passwordResetTokens)
-      .where(
-        and(
-          eq(passwordResetTokens.id, sha256Hex(token)),
-          gt(passwordResetTokens.expiresAt, new Date()),
-        ),
-      )
-      .returning();
+  await services.db.transaction(async (sql) => {
+    const [reset] = await sql<{ user_id: number }>`
+      DELETE FROM chat_password_reset_tokens
+      WHERE id = ${sha256Hex(token)} AND expires_at > ${new Date()}
+      RETURNING user_id
+    `;
     if (!reset) {
       fail(400, "This reset has expired. Please start again.");
     }
-    const { userId } = reset;
-    const [user] = await tx.select().from(users).where(eq(users.id, userId));
-    if (user && !user.verified) {
-      // Only the mailbox owner gets here, and they didn't make these.
-      await tx.delete(devices).where(eq(devices.userId, userId));
-    }
-    await tx.update(users).set({ password_hash, verified: true }).where(eq(users.id, userId));
-    await tx.delete(sessions).where(eq(sessions.userId, userId));
-    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+    const { user_id } = reset;
+    // Only the mailbox owner gets here. If the account wasn't verified, they
+    // didn't make its devices.
+    await sql`
+      DELETE FROM chat_devices d
+      USING chat_users u
+      WHERE d.user_id = ${user_id} AND u.id = d.user_id AND NOT u.verified
+    `;
+    await sql`
+      UPDATE chat_users SET password_hash = ${password_hash}, verified = true WHERE id = ${user_id}
+    `;
+    await sql`DELETE FROM chat_sessions WHERE user_id = ${user_id}`;
+    await sql`DELETE FROM chat_password_reset_tokens WHERE user_id = ${user_id}`;
   });
   return c.json({ message: "Password successfully reset" });
 });
@@ -303,7 +277,7 @@ auth.post("/me/username", requireUser, async (c) => {
   const name = username((await body(c)).username);
   await limit(services, `username:${user.id}`, 10, 3600);
   try {
-    await services.db.update(users).set({ username: name }).where(eq(users.id, user.id));
+    await services.db`UPDATE chat_users SET username = ${name} WHERE id = ${user.id}`;
   } catch (error) {
     if (isUniqueViolation(error)) {
       fail(409, "Username already taken");
@@ -346,6 +320,6 @@ auth.post("/me/picture", requireUser, async (c) => {
   const picture = await services.uploadImage(
     new File([bytes], `avatar.${type}`, { type: `image/${type}` }),
   );
-  await services.db.update(users).set({ picture }).where(eq(users.id, user.id));
+  await services.db`UPDATE chat_users SET picture = ${picture} WHERE id = ${user.id}`;
   return c.json({ message: "Picture updated." });
 });

@@ -13,7 +13,6 @@
     "@chat/core": "workspace:*",
     "@hono/node-server": "2.1.11",
     "@neondatabase/serverless": "1.2.2",
-    "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "nodemailer": "10.6.1",
     "pusher": "5.3.4",
