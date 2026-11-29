@@ -33,15 +33,6 @@ export interface KeyBundle {
   oneTimePreKeyId?: number;
 }
 
-export interface X3DHResult {
-  sharedSecret: Uint8Array;
-  associatedData: Uint8Array;
-  ephemeralPublicKey: Uint8Array;
-  kemCiphertext: Uint8Array;
-  usedSignedPreKeyId: number;
-  usedOneTimePreKeyId?: number;
-}
-
 function assertLength(value: Uint8Array, length: number, label: string) {
   if (value.length !== length) {
     throw new Error(`${label} has an invalid length.`);
@@ -88,7 +79,7 @@ export function verifySignedPreKey(
   );
 }
 
-export function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle): X3DHResult {
+export function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle) {
   assertLength(remoteBundle.identityKey, ED25519_PUBLIC_KEY_LENGTH, "Remote identity key");
   assertLength(remoteBundle.signedPreKeySig, ED25519_SIGNATURE_LENGTH, "Signed pre-key signature");
   if (remoteBundle.oneTimePreKey) {
