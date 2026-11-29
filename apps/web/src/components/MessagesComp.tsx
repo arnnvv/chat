@@ -4,6 +4,7 @@ import {
 } from "@chat/core/engine";
 import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import type { Friend, Message } from "@chat/core/types";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Loader2 } from "lucide-react";
 import {
   useCallback,
@@ -274,8 +275,19 @@ export const MessagesComp = ({
       ),
   ];
 
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 75,
+    overscan: 10,
+    getItemKey: (index) => rows[index].key,
+  });
+  const totalSize = virtualizer.getTotalSize();
+
+  // Also runs as rows are measured, which changes the total height.
   useLayoutEffect(() => {
     void rows.length;
+    void totalSize;
     const element = parentRef.current;
     if (!element) {
       return;
@@ -287,7 +299,7 @@ export const MessagesComp = ({
       element.scrollTop =
         element.scrollHeight - element.clientHeight - BOTTOM_PADDING;
     }
-  }, [rows.length]);
+  }, [rows.length, totalSize]);
 
   return (
     <div
@@ -302,26 +314,38 @@ export const MessagesComp = ({
         }
       }}
     >
-      <div className="relative w-full">
+      <div
+        className="relative w-full shrink-0"
+        style={{ height: `${totalSize}px` }}
+      >
         {isLoadingMore && hasMore && (
           <div className="absolute inset-x-0 top-0 flex justify-center my-4">
             <Loader2 className="w-6 h-6 animate-spin" />
           </div>
         )}
-        {rows.map((row, index) => (
-          <div
-            key={row.key}
-            className={cn("min-h-[75px]", !row.message && "opacity-60")}
-          >
-            <ChatMessage
-              message={row}
-              isCurrentUser={row.mine}
-              hasNxtMessage={rows[index - 1]?.mine === row.mine}
-              chatPartner={chatPartner}
-              sessionImg={sessionImg}
-            />
-          </div>
-        ))}
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const row = rows[virtualRow.index];
+          return (
+            <div
+              key={row.key}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className={cn(
+                "absolute top-0 left-0 w-full min-h-[75px]",
+                !row.message && "opacity-60",
+              )}
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <ChatMessage
+                message={row}
+                isCurrentUser={row.mine}
+                hasNxtMessage={rows[virtualRow.index - 1]?.mine === row.mine}
+                chatPartner={chatPartner}
+                sessionImg={sessionImg}
+              />
+            </div>
+          );
+        })}
       </div>
     </div>
   );
