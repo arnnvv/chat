@@ -1,4 +1,4 @@
-# Cha
+# Chat
 
 End-to-end encrypted chat for the web.
 
@@ -13,10 +13,18 @@ End-to-end encrypted chat for the web.
 Needs Node 24.7+ and Bun 1.4.5. Copy `.env.example` to `.env` and fill it in.
 
     bun install
-    bun dev        # web on :5173, API on :8787
+    bun d            # web on :5173, API on the port in API_ORIGIN
+    bun b            # build both apps
     bun run test
     bun run typecheck
-    bun run lint
+    bun l            # oxlint, type-aware
+    bun f            # oxfmt: format, sort imports and Tailwind classes
+
+Import with `@/` inside `apps/web` and `apps/api`, and with `@chat/core/` for
+anything in `packages/core`. Relative imports fail the lint.
+
+For Google or GitHub sign-in, the callback registered with the provider must be
+`API_ORIGIN/login/<provider>/callback`.
 
 ## Deploy to Vercel
 
