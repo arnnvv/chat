@@ -29,19 +29,12 @@ export function Avatar(props: AvatarProps) {
   );
 
   return (
-    <span
-      {...omit(props, "class", "src", "alt", "children")}
-      class={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", props.class)}
-    >
+    <span {...omit(props, "class", "src", "alt", "children")} class={cn("avatar", props.class)}>
       <Show
         when={props.src && loaded() === props.src}
-        fallback={
-          <span class="flex h-full w-full items-center justify-center rounded-full bg-muted">
-            {props.children}
-          </span>
-        }
+        fallback={<span class="avatar-fallback">{props.children}</span>}
       >
-        <img src={props.src} alt={props.alt ?? ""} class="aspect-square h-full w-full" />
+        <img src={props.src} alt={props.alt ?? ""} class="avatar-image" />
       </Show>
     </span>
   );

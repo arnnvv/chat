@@ -10,16 +10,16 @@ import { Separator } from "@/components/ui/seperator";
 
 function SignupForm() {
   return (
-    <Card class="w-full max-w-md border-none bg-gray-100 shadow-none">
-      <CardHeader class="space-y-2 pb-6">
-        <CardTitle class="text-center text-3xl font-bold">Sign Up</CardTitle>
-        <p class="text-center text-sm text-muted-foreground">Create an account to get started</p>
+    <Card class="auth-card">
+      <CardHeader class="auth-header">
+        <CardTitle class="auth-title">Sign Up</CardTitle>
+        <p class="auth-subtitle">Create an account to get started</p>
       </CardHeader>
-      <CardContent class="space-y-8">
+      <CardContent class="stack-8">
         <ActionForm reset action={signUpAction} onSuccess={() => "/"}>
-          <div class="space-y-4">
-            <div class="space-y-2">
-              <Label for="email" class="text-sm font-medium">
+          <div class="stack-4">
+            <div class="stack-2">
+              <Label for="email" class="auth-label">
                 Email
               </Label>
               <Input
@@ -28,11 +28,11 @@ function SignupForm() {
                 placeholder="email@example.com"
                 type="email"
                 required
-                class="w-full rounded-md border px-3 py-2"
+                class="auth-input"
               />
             </div>
-            <div class="space-y-2">
-              <Label for="name" class="text-sm font-medium">
+            <div class="stack-2">
+              <Label for="name" class="auth-label">
                 Username
               </Label>
               <Input
@@ -41,11 +41,11 @@ function SignupForm() {
                 placeholder="Pick a Username"
                 type="text"
                 required
-                class="w-full rounded-md border px-3 py-2"
+                class="auth-input"
               />
             </div>
-            <div class="space-y-2">
-              <Label for="password" class="text-sm font-medium">
+            <div class="stack-2">
+              <Label for="password" class="auth-label">
                 Password
               </Label>
               <Input
@@ -54,35 +54,35 @@ function SignupForm() {
                 id="password"
                 placeholder="**********"
                 required
-                class="w-full rounded-md border px-3 py-2"
+                class="auth-input"
               />
             </div>
           </div>
-          <Button type="submit" class="mt-6 w-full bg-black py-2 text-white hover:bg-gray-800">
+          <Button type="submit" class="auth-submit">
             Sign Up
           </Button>
         </ActionForm>
       </CardContent>
-      <CardFooter class="flex flex-col items-center space-y-6">
-        <p class="text-sm text-muted-foreground">
+      <CardFooter class="auth-footer">
+        <p class="text-muted">
           Already have an account?{" "}
-          <a href="/login" class="font-medium text-blue-600 hover:text-blue-800 hover:underline">
+          <a href="/login" class="auth-link">
             Login
           </a>
         </p>
-        <div class="w-full">
-          <div class="relative py-4">
-            <div class="absolute inset-0 flex items-center">
-              <Separator class="w-full" />
+        <div class="full-width">
+          <div class="auth-divider">
+            <div class="auth-divider-line">
+              <Separator class="full-width" />
             </div>
-            <div class="relative flex justify-center text-xs uppercase">
-              <span class="bg-gray-100 px-2 text-muted-foreground">Or sign up with</span>
+            <div class="auth-divider-text">
+              <span class="auth-divider-label">Or sign up with</span>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-4">
-            <a href={`${API_ORIGIN}/login/google`} class="w-full">
-              <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
-                <svg class="mr-2 h-5 w-5" viewBox="0 0 24 24">
+          <div class="auth-providers">
+            <a href={`${API_ORIGIN}/login/google`} class="full-width">
+              <Button variant="outline" class="auth-provider">
+                <svg class="icon-leading-lg" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                     fill="#4285F4"
@@ -104,9 +104,9 @@ function SignupForm() {
                 Google
               </Button>
             </a>
-            <a href={`${API_ORIGIN}/login/github`} class="w-full">
-              <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
-                <Github class="mr-2 h-5 w-5" />
+            <a href={`${API_ORIGIN}/login/github`} class="full-width">
+              <Button variant="outline" class="auth-provider">
+                <Github class="icon-leading-lg" />
                 GitHub
               </Button>
             </a>
@@ -119,7 +119,7 @@ function SignupForm() {
 
 export function SignupPage() {
   return (
-    <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+    <div class="page-center">
       <SignupForm />
     </div>
   );

@@ -1,9 +1,8 @@
 import type { Friend, FriendRequestInfo, Message } from "@chat/core/types";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { Services } from "@/context";
-import { friendRequests, type Message as MessageRow, messages, users } from "@/db/schema";
+import type { MessageRow, UserRow } from "@/db/rows";
 import { body, type Env, email, fail, id, limit, requireVerified } from "@/http";
 
 /** Fire and forget would be cut off when the function returns. */
@@ -19,27 +18,38 @@ export async function notify(services: Services, userId: number, event: string, 
 export function toMessage(row: MessageRow): Message {
   return {
     id: row.id,
-    senderId: row.senderId,
-    recipientId: row.recipientId,
+    senderId: row.sender_id,
+    recipientId: row.recipient_id,
     content: row.content,
-    clientMessageId: row.clientMessageId,
-    createdAt: row.createdAt.toISOString(),
+    clientMessageId: row.client_message_id,
+    createdAt: row.created_at.toISOString(),
   };
 }
 
-const between = (a: number, b: number) =>
-  or(
-    and(eq(friendRequests.requesterId, a), eq(friendRequests.recipientId, b)),
-    and(eq(friendRequests.requesterId, b), eq(friendRequests.recipientId, a)),
-  );
-
 export async function areFriends(services: Services, a: number, b: number) {
-  const [row] = await services.db
-    .select({ id: friendRequests.id })
-    .from(friendRequests)
-    .where(and(between(a, b), eq(friendRequests.status, "accepted")))
-    .limit(1);
+  const [row] = await services.db`
+    SELECT id FROM chat_friend_requests
+    WHERE status = 'accepted'
+      AND ((requester_id = ${a} AND recipient_id = ${b})
+        OR (requester_id = ${b} AND recipient_id = ${a}))
+    LIMIT 1
+  `;
   return row !== undefined;
+}
+
+export async function friendIds(services: Services, me: number) {
+  const rows = await services.db<{ id: number }>`
+    SELECT DISTINCT CASE WHEN requester_id = ${me} THEN recipient_id ELSE requester_id END AS id
+    FROM chat_friend_requests
+    WHERE status = 'accepted' AND (requester_id = ${me} OR recipient_id = ${me})
+  `;
+  return rows.map(({ id: friendId }) => friendId);
+}
+
+/** Tells everyone who encrypts for this person to look at their devices again. */
+export async function notifyDevices(services: Services, me: number) {
+  const told = [me, ...(await friendIds(services, me))];
+  await Promise.all(told.map((userId) => notify(services, userId, "devices", { userId: me })));
 }
 
 export const friends = new Hono<Env>();
@@ -47,36 +57,23 @@ export const friends = new Hono<Env>();
 friends.get("/friends", requireVerified, async (c) => {
   const { db } = c.get("services");
   const me = c.get("user").id;
-  const links = await db
-    .select()
-    .from(friendRequests)
-    .where(
-      and(
-        or(eq(friendRequests.requesterId, me), eq(friendRequests.recipientId, me)),
-        eq(friendRequests.status, "accepted"),
-      ),
-    );
-  const ids = [
-    ...new Set(links.map((l) => (l.requesterId === me ? l.recipientId : l.requesterId))),
-  ];
+  const ids = await friendIds(c.get("services"), me);
   if (ids.length === 0) {
     return c.json([] satisfies Friend[]);
   }
 
-  // Without parameters: Postgres compares these two expressions as written.
-  const low = sql`least(${messages.senderId}, ${messages.recipientId})`;
-  const high = sql`greatest(${messages.senderId}, ${messages.recipientId})`;
   const [people, last] = await Promise.all([
-    db.select().from(users).where(inArray(users.id, ids)),
-    db
-      .selectDistinctOn([low, high], { message: messages })
-      .from(messages)
-      .where(or(eq(messages.senderId, me), eq(messages.recipientId, me)))
-      .orderBy(low, high, sql`${messages.id} DESC`),
+    db<UserRow>`SELECT * FROM chat_users WHERE id = ANY(${ids}::int[])`,
+    db<MessageRow>`
+      SELECT DISTINCT ON (least(sender_id, recipient_id), greatest(sender_id, recipient_id)) *
+      FROM chat_messages
+      WHERE sender_id = ${me} OR recipient_id = ${me}
+      ORDER BY least(sender_id, recipient_id), greatest(sender_id, recipient_id), id DESC
+    `,
   ]);
   const lastBy = new Map(
-    last.map(({ message }) => [
-      message.senderId === me ? message.recipientId : message.senderId,
+    last.map((message) => [
+      message.sender_id === me ? message.recipient_id : message.sender_id,
       message,
     ]),
   );
@@ -96,20 +93,14 @@ friends.get("/friends", requireVerified, async (c) => {
 });
 
 friends.get("/friends/requests", requireVerified, async (c) => {
-  const rows = await c
-    .get("services")
-    .db.select({
-      id: users.id,
-      username: users.username,
-      email: users.email,
-      picture: users.picture,
-    })
-    .from(friendRequests)
-    .innerJoin(users, eq(users.id, friendRequests.requesterId))
-    .where(
-      and(eq(friendRequests.recipientId, c.get("user").id), eq(friendRequests.status, "pending")),
-    );
-  return c.json(rows satisfies FriendRequestInfo[]);
+  const { db } = c.get("services");
+  const rows = await db<FriendRequestInfo>`
+    SELECT u.id, u.username, u.email, u.picture
+    FROM chat_friend_requests r
+    JOIN chat_users u ON u.id = r.requester_id
+    WHERE r.recipient_id = ${c.get("user").id} AND r.status = 'pending'
+  `;
+  return c.json(rows);
 });
 
 friends.post("/friends/requests", requireVerified, async (c) => {
@@ -117,10 +108,9 @@ friends.post("/friends/requests", requireVerified, async (c) => {
   const me = c.get("user");
   const address = email((await body(c)).email);
   await limit(services, `friend:${me.id}`, 30, 3600);
-  const [friend] = await services.db
-    .select()
-    .from(users)
-    .where(sql`lower(${users.email}) = ${address}`);
+  const [friend] = await services.db<UserRow>`
+    SELECT * FROM chat_users WHERE lower(email) = ${address}
+  `;
   if (!friend) {
     fail(404, "User not found");
   }
@@ -128,28 +118,27 @@ friends.post("/friends/requests", requireVerified, async (c) => {
     fail(400, "You can't add yourself as a friend");
   }
 
-  await services.db.transaction(async (tx) => {
+  await services.db.transaction(async (sql) => {
     // Serialises the two people adding each other at the same moment.
     const low = Math.min(me.id, friend.id);
     const high = Math.max(me.id, friend.id);
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${low}, ${high})`);
-    const existing = await tx
-      .select()
-      .from(friendRequests)
-      .where(
-        and(between(me.id, friend.id), inArray(friendRequests.status, ["pending", "accepted"])),
-      );
+    await sql`SELECT pg_advisory_xact_lock(${low}::int, ${high}::int)`;
+    const existing = await sql<{ status: "pending" | "accepted" }>`
+      SELECT status FROM chat_friend_requests
+      WHERE status IN ('pending', 'accepted')
+        AND ((requester_id = ${me.id} AND recipient_id = ${friend.id})
+          OR (requester_id = ${friend.id} AND recipient_id = ${me.id}))
+    `;
     if (existing.some((request) => request.status === "accepted")) {
       fail(409, "You are already friends with this user");
     }
     if (existing.length > 0) {
       fail(409, "Friend request already sent");
     }
-    await tx.insert(friendRequests).values({
-      requesterId: me.id,
-      recipientId: friend.id,
-      status: "pending",
-    });
+    await sql`
+      INSERT INTO chat_friend_requests (requester_id, recipient_id, status)
+      VALUES (${me.id}, ${friend.id}, 'pending')
+    `;
   });
   await notify(services, friend.id, "incoming_friend_request", {
     senderId: me.id,
@@ -167,17 +156,12 @@ for (const [action, status] of [
     const services = c.get("services");
     const me = c.get("user").id;
     const requester = id(c.req.param("id"));
-    const updated = await services.db
-      .update(friendRequests)
-      .set({ status, updatedAt: new Date() })
-      .where(
-        and(
-          eq(friendRequests.requesterId, requester),
-          eq(friendRequests.recipientId, me),
-          eq(friendRequests.status, "pending"),
-        ),
-      )
-      .returning({ id: friendRequests.id });
+    const updated = await services.db`
+      UPDATE chat_friend_requests
+      SET status = ${status}, updated_at = now()
+      WHERE requester_id = ${requester} AND recipient_id = ${me} AND status = 'pending'
+      RETURNING id
+    `;
     if (updated.length === 0) {
       fail(404, "Friend Request not found");
     }

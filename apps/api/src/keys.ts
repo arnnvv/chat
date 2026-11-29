@@ -10,12 +10,12 @@ import type {
   SignedPreKeyInput,
 } from "@chat/core/types";
 import { verifySignedPreKey } from "@chat/core/x3dh";
-import { and, count, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { Services } from "@/context";
-import { type Device, devices, oneTimePreKeys, signedPreKeys } from "@/db/schema";
-import { areFriends } from "@/friends";
+import type { Sql } from "@/db";
+import type { DeviceRow, SignedPreKeyRow } from "@/db/rows";
+import { areFriends, notifyDevices } from "@/friends";
 import { body, type Env, fail, id, limit, requireVerified } from "@/http";
 
 const MAX_KEYS_PER_UPLOAD = 100;
@@ -70,40 +70,37 @@ function oneTimeKeys(value: unknown): OneTimePreKeyInput[] {
   return value;
 }
 
-export const toPublicDevice = (device: Device): PublicDeviceInfo => ({
+export const toPublicDevice = (device: DeviceRow): PublicDeviceInfo => ({
   id: device.id,
-  userId: device.userId,
-  publicKey: device.publicKey,
-  identitySigningPublicKey: device.identitySigningPublicKey,
+  userId: device.user_id,
+  publicKey: device.public_key,
+  identitySigningPublicKey: device.identity_signing_public_key,
   name: device.name,
-  passkeyCertificate: device.passkeyCertificate,
+  passkeyCertificate: device.passkey_certificate,
 });
 
 async function devicesOf(services: Services, userId: number) {
-  const rows = await services.db
-    .select()
-    .from(devices)
-    .where(eq(devices.userId, userId))
-    .orderBy(devices.id);
+  const rows = await services.db<DeviceRow>`
+    SELECT * FROM chat_devices WHERE user_id = ${userId} ORDER BY id
+  `;
   return rows.map(toPublicDevice);
 }
 
 async function ownDevice(services: Services, userId: number, deviceId: number) {
-  const [device] = await services.db
-    .select()
-    .from(devices)
-    .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)));
+  const [device] = await services.db<DeviceRow>`
+    SELECT * FROM chat_devices WHERE id = ${deviceId} AND user_id = ${userId}
+  `;
   return device ?? fail(404, "This device is not registered.");
 }
 
 async function activeSignedPreKey(services: Services, deviceId: number) {
-  const [key] = await services.db
-    .select()
-    .from(signedPreKeys)
-    .where(and(eq(signedPreKeys.deviceId, deviceId), eq(signedPreKeys.isActive, true)))
-    .orderBy(desc(signedPreKeys.createdAt))
-    .limit(1);
-  return key?.kemPublicKey ? key : null;
+  const [key] = await services.db<SignedPreKeyRow>`
+    SELECT * FROM chat_device_signed_prekeys
+    WHERE device_id = ${deviceId} AND is_active
+    ORDER BY created_at DESC
+    LIMIT 1
+  `;
+  return key?.kem_public_key ? key : null;
 }
 
 export const keys = new Hono<Env>();
@@ -144,7 +141,7 @@ keys.post("/devices", requireVerified, async (c) => {
   });
   const oneTime = oneTimeKeys(input.oneTimePreKeys);
 
-  let passkeyCertificate: string | undefined;
+  let passkeyCertificate: string | null = null;
   if (input.passkeyCertificate) {
     // Contacts check this themselves; this only refuses to store junk.
     const serialized = JSON.stringify(input.passkeyCertificate);
@@ -169,57 +166,54 @@ keys.post("/devices", requireVerified, async (c) => {
     passkeyCertificate = serialized;
   }
 
-  const deviceId = await services.db.transaction(async (tx) => {
-    const [device] = await tx
-      .insert(devices)
-      .values({
-        userId: me,
-        publicKey: devicePublicKey,
-        identitySigningPublicKey,
-        name,
-        passkeyCertificate,
-      })
-      .onConflictDoUpdate({
-        target: [devices.userId, devices.publicKey],
-        set: {
-          identitySigningPublicKey,
-          name,
-          ...(passkeyCertificate ? { passkeyCertificate } : {}),
-        },
-      })
-      .returning({ id: devices.id });
-
-    await tx
-      .update(signedPreKeys)
-      .set({ isActive: false })
-      .where(eq(signedPreKeys.deviceId, device.id));
-    await tx.delete(oneTimePreKeys).where(eq(oneTimePreKeys.deviceId, device.id));
-    await tx.insert(signedPreKeys).values({ ...preKeyRow(preKey), deviceId: device.id });
-    await tx.insert(oneTimePreKeys).values(oneTime.map((key) => oneTimeRow(device.id, key)));
+  const deviceId = await services.db.transaction(async (sql) => {
+    const [device] = await sql<{ id: number }>`
+      INSERT INTO chat_devices AS d
+        (user_id, public_key, identity_signing_public_key, name, passkey_certificate)
+      VALUES
+        (${me}, ${devicePublicKey}, ${identitySigningPublicKey}, ${name}, ${passkeyCertificate})
+      ON CONFLICT (user_id, public_key) DO UPDATE SET
+        identity_signing_public_key = excluded.identity_signing_public_key,
+        name = excluded.name,
+        passkey_certificate = COALESCE(excluded.passkey_certificate, d.passkey_certificate)
+      RETURNING id
+    `;
+    await sql`DELETE FROM chat_device_one_time_prekeys WHERE device_id = ${device.id}`;
+    await replaceSignedPreKey(sql, device.id, preKey);
+    await addOneTimeKeys(sql, device.id, oneTime);
     return device.id;
   });
+  await notifyDevices(services, me);
   return c.json({ deviceId });
 });
 
-const preKeyRow = (key: SignedPreKeyInput) => ({
-  keyId: key.keyId,
-  publicKey: key.publicKey,
-  kemPublicKey: key.kemPublicKey,
-  signature: key.signature,
-  isActive: true,
-});
+async function replaceSignedPreKey(sql: Sql, deviceId: number, key: SignedPreKeyInput) {
+  await sql`UPDATE chat_device_signed_prekeys SET is_active = false WHERE device_id = ${deviceId}`;
+  await sql`
+    INSERT INTO chat_device_signed_prekeys
+      (device_id, key_id, public_key, kem_public_key, signature)
+    VALUES (${deviceId}, ${key.keyId}, ${key.publicKey}, ${key.kemPublicKey}, ${key.signature})
+  `;
+}
 
-const oneTimeRow = (deviceId: number, key: OneTimePreKeyInput) => ({
-  deviceId,
-  keyId: key.keyId,
-  publicKey: key.publicKey,
-});
+async function addOneTimeKeys(sql: Sql, deviceId: number, batch: OneTimePreKeyInput[]) {
+  await sql`
+    INSERT INTO chat_device_one_time_prekeys (device_id, key_id, public_key)
+    SELECT ${deviceId}::int, *
+    FROM unnest(
+      ${batch.map((key) => key.keyId)}::int[],
+      ${batch.map((key) => key.publicKey)}::text[]
+    )
+    ON CONFLICT DO NOTHING
+  `;
+}
 
 keys.delete("/devices/:id", requireVerified, async (c) => {
   const services = c.get("services");
   const me = c.get("user").id;
   const device = await ownDevice(services, me, id(c.req.param("id")));
-  await services.db.delete(devices).where(eq(devices.id, device.id));
+  await services.db`DELETE FROM chat_devices WHERE id = ${device.id}`;
+  await notifyDevices(services, me);
   return c.json({ message: "Device removed." });
 });
 
@@ -228,24 +222,25 @@ keys.get("/devices/:id/state", requireVerified, async (c) => {
   const device = await ownDevice(services, c.get("user").id, id(c.req.param("id")));
   const [key, [{ total }]] = await Promise.all([
     activeSignedPreKey(services, device.id),
-    services.db
-      .select({ total: count() })
-      .from(oneTimePreKeys)
-      .where(eq(oneTimePreKeys.deviceId, device.id)),
+    services.db<{ total: number }>`
+      SELECT count(*)::int AS total
+      FROM chat_device_one_time_prekeys
+      WHERE device_id = ${device.id}
+    `,
   ]);
   return c.json({
     device: {
       id: device.id,
-      publicKey: device.publicKey,
-      identitySigningPublicKey: device.identitySigningPublicKey,
+      publicKey: device.public_key,
+      identitySigningPublicKey: device.identity_signing_public_key,
     },
     activeSignedPreKey: key
       ? {
-          keyId: key.keyId,
-          publicKey: key.publicKey,
-          kemPublicKey: key.kemPublicKey,
+          keyId: key.key_id,
+          publicKey: key.public_key,
+          kemPublicKey: key.kem_public_key,
           signature: key.signature,
-          createdAt: key.createdAt.toISOString(),
+          createdAt: key.created_at.toISOString(),
         }
       : null,
     oneTimePreKeyCount: total,
@@ -258,8 +253,10 @@ keys.post("/devices/:id/bundle", requireVerified, async (c) => {
   const me = c.get("user").id;
   const deviceId = id(c.req.param("id"));
   await limit(services, `bundle:${me}:${deviceId}`, 10, 3600);
-  const [device] = await services.db.select().from(devices).where(eq(devices.id, deviceId));
-  if (!device || (device.userId !== me && !(await areFriends(services, me, device.userId)))) {
+  const [device] = await services.db<DeviceRow>`
+    SELECT * FROM chat_devices WHERE id = ${deviceId}
+  `;
+  if (!device || (device.user_id !== me && !(await areFriends(services, me, device.user_id)))) {
     fail(404, "That device is not available.");
   }
   const key = await activeSignedPreKey(services, deviceId);
@@ -267,29 +264,31 @@ keys.post("/devices/:id/bundle", requireVerified, async (c) => {
     fail(409, "The other device needs to open the app once to update its keys.");
   }
 
-  const [oneTime] = await services.db
-    .delete(oneTimePreKeys)
-    .where(
-      eq(
-        oneTimePreKeys.id,
-        sql`(SELECT id FROM chat_device_one_time_prekeys WHERE device_id = ${deviceId} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)`,
-      ),
+  const [oneTime] = await services.db<{ key_id: number; public_key: string }>`
+    DELETE FROM chat_device_one_time_prekeys
+    WHERE id = (
+      SELECT id FROM chat_device_one_time_prekeys
+      WHERE device_id = ${deviceId}
+      ORDER BY id
+      LIMIT 1
+      FOR UPDATE SKIP LOCKED
     )
-    .returning();
+    RETURNING key_id, public_key
+  `;
   return c.json({
-    identityDHKey: device.publicKey,
-    identitySigningKey: device.identitySigningPublicKey,
+    identityDHKey: device.public_key,
+    identitySigningKey: device.identity_signing_public_key,
     signedPreKey: {
-      keyId: key.keyId,
-      publicKey: key.publicKey,
-      kemPublicKey: key.kemPublicKey,
+      keyId: key.key_id,
+      publicKey: key.public_key,
+      kemPublicKey: key.kem_public_key,
       signature: key.signature,
     },
     ...(oneTime
       ? {
           oneTimePreKey: {
-            keyId: oneTime.keyId,
-            publicKey: oneTime.publicKey,
+            keyId: oneTime.key_id,
+            publicKey: oneTime.public_key,
           },
         }
       : {}),
@@ -302,10 +301,7 @@ keys.post("/devices/:id/one-time-keys", requireVerified, async (c) => {
   const device = await ownDevice(services, me, id(c.req.param("id")));
   await limit(services, `opk:${me}`, 60, 3600);
   const batch = oneTimeKeys((await body(c)).keys);
-  await services.db
-    .insert(oneTimePreKeys)
-    .values(batch.map((key) => oneTimeRow(device.id, key)))
-    .onConflictDoNothing();
+  await addOneTimeKeys(services.db, device.id, batch);
   return c.json({ message: "Keys stored." });
 });
 
@@ -315,15 +311,9 @@ keys.post("/devices/:id/signed-pre-key", requireVerified, async (c) => {
   const device = await ownDevice(services, me, id(c.req.param("id")));
   await limit(services, `spk:${me}`, 60, 3600);
   const key = signedPreKey(await body(c), {
-    dh: device.publicKey,
-    signing: device.identitySigningPublicKey,
+    dh: device.public_key,
+    signing: device.identity_signing_public_key,
   });
-  await services.db.transaction(async (tx) => {
-    await tx
-      .update(signedPreKeys)
-      .set({ isActive: false })
-      .where(eq(signedPreKeys.deviceId, device.id));
-    await tx.insert(signedPreKeys).values({ ...preKeyRow(key), deviceId: device.id });
-  });
+  await services.db.transaction((sql) => replaceSignedPreKey(sql, device.id, key));
   return c.json({ message: "Key rotated." });
 });

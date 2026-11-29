@@ -6,17 +6,17 @@ import { Label } from "@/components/ui/label";
 
 export function NewPasswordPage(props: { email: string }) {
   return (
-    <div class="flex min-h-screen items-center justify-center bg-background p-4">
-      <div class="w-full max-w-md space-y-8">
+    <div class="page-center-plain">
+      <div class="form-page">
         <div class="text-center">
-          <h2 class="mt-6 text-3xl font-extrabold text-black">Reset Password</h2>
-          <p class="mt-2 text-sm text-muted-foreground">Enter a new password for {props.email}</p>
+          <h2 class="form-title">Reset Password</h2>
+          <p class="form-subtitle">Enter a new password for {props.email}</p>
         </div>
         <ActionForm reset action={resetPasswordAction} onSuccess={() => "/login"}>
           <input type="hidden" name="email" value={props.email} />
-          <div class="space-y-6">
+          <div class="stack-6">
             <div>
-              <Label for="password" class="block text-sm font-medium text-gray-700">
+              <Label for="password" class="password-label">
                 New Password
               </Label>
               <Input
@@ -24,12 +24,12 @@ export function NewPasswordPage(props: { email: string }) {
                 name="password"
                 type="password"
                 required
-                class="mt-1 block w-full rounded-md border border-input bg-background text-black placeholder:text-muted-foreground focus:border-input focus:ring-2 focus:ring-ring focus:outline-none sm:text-sm"
+                class="password-input"
                 placeholder="New Password"
               />
             </div>
             <div>
-              <Label for="confirmPassword" class="block text-sm font-medium text-gray-700">
+              <Label for="confirmPassword" class="password-label">
                 Confirm New Password
               </Label>
               <Input
@@ -37,15 +37,12 @@ export function NewPasswordPage(props: { email: string }) {
                 name="confirmPassword"
                 type="password"
                 required
-                class="mt-1 block w-full rounded-md border border-input bg-background text-black placeholder:text-muted-foreground focus:border-input focus:ring-2 focus:ring-ring focus:outline-none sm:text-sm"
+                class="password-input"
                 placeholder="Confirm New Password"
               />
             </div>
-            <div class="mt-6">
-              <Button
-                type="submit"
-                class="w-full rounded-md border border-transparent bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:outline-none"
-              >
+            <div class="auth-skeleton-gap">
+              <Button type="submit" class="form-submit">
                 Reset Password
               </Button>
             </div>

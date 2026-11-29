@@ -9,13 +9,11 @@ export function NotFound() {
     };
   });
   return (
-    <div class="flex h-screen flex-col items-center justify-center text-center">
+    <div class="not-found">
       <div>
-        <h1 class="mr-5 inline-block border-r border-black/30 pr-5.75 align-top text-2xl/[49px] font-medium">
-          404
-        </h1>
-        <div class="inline-block">
-          <h2 class="text-sm/[49px] font-normal">This page could not be found.</h2>
+        <h1 class="not-found-code">404</h1>
+        <div class="not-found-body">
+          <h2 class="not-found-text">This page could not be found.</h2>
         </div>
       </div>
     </div>

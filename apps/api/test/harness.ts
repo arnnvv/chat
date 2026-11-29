@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 
 import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
 
 import { createApp } from "@/app";
 import type { Services } from "@/context";
-import * as schema from "@/db/schema";
+import { createSql, type Sql } from "@/db";
 
 export const APP = "https://app.example.com";
 const API = "https://api.example.com";
@@ -19,7 +18,13 @@ export async function createServer() {
   const mails: { to: string; text: string }[] = [];
   const events: { channel: string; event: string; data: unknown }[] = [];
   const services: Services = {
-    db: drizzle(pg, { schema }),
+    db: Object.assign(
+      createSql((text, params) => pg.query(text, params)),
+      {
+        transaction: <T>(run: (sql: Sql) => Promise<T>) =>
+          pg.transaction((tx) => run(createSql((text, params) => tx.query(text, params)))),
+      },
+    ),
     config: {
       appOrigin: APP,
       apiOrigin: API,

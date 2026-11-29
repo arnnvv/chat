@@ -1,13 +1,5 @@
-import { type ClassValue, clsx } from "clsx";
-import { extendTailwindMerge } from "tailwind-merge";
-
-// A font size also replaces an earlier line height, as in tailwind-merge 2.
-const twMerge = extendTailwindMerge({
-  extend: { conflictingClassGroups: { "font-size": ["leading"] } },
-});
-
-/** For classes a caller may override. Plain conditions use Solid's `class`. */
-export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
+/** For components whose classes a caller may add to. Plain conditions use Solid's `class`. */
+export const cn = (...names: (string | undefined)[]) => names.filter(Boolean).join(" ");
 
 /** An email as one path segment, leaving the @ readable. */
 export const emailSegment = (email: unknown) =>

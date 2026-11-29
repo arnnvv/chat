@@ -7,7 +7,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { toast } from "solid-sonner";
 
 import { api } from "@/api";
-import { chat } from "@/chat";
+import { chat, onDelivery } from "@/chat";
 import { Avatar } from "@/components/ui/avatar";
 import { Loader2 } from "@/components/ui/icons";
 import { initial } from "@/lib/utils";
@@ -42,35 +42,33 @@ function ChatMessage(props: {
 }) {
   return (
     <div class="chat-message">
-      <div class={["flex items-end space-x-2", { "justify-end space-x-reverse": props.row.mine }]}>
+      <div class={["message", { "message-mine": props.row.mine }]}>
         <div
-          class={["shrink-0", props.row.mine ? "order-2" : "order-1", { invisible: props.follows }]}
+          class={[
+            "message-avatar",
+            props.row.mine ? "message-second" : "message-first",
+            { "message-follows": props.follows },
+          ]}
         >
           <Avatar
-            class="h-8 w-8"
+            class="avatar-sm"
             src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
           >
             {initial(props.friend)}
           </Avatar>
         </div>
-        <div
-          class={[
-            "flex max-w-md flex-col space-y-2 text-base",
-            props.row.mine ? "order-1" : "order-2",
-          ]}
-        >
+        <div class={["message-body", props.row.mine ? "message-first" : "message-second"]}>
           <span
             class={[
-              "inline-block rounded-lg px-4 py-2 wrap-break-word",
-              props.row.mine ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
+              "message-bubble",
+              props.row.mine ? "message-bubble-mine" : "message-bubble-theirs",
               {
-                "rounded-br-none": props.row.mine && !props.follows,
-                "rounded-bl-none": !props.row.mine && !props.follows,
+                "message-last-mine": props.row.mine && !props.follows,
+                "message-last-theirs": !props.row.mine && !props.follows,
               },
             ]}
           >
-            {props.row.text ?? "..."}{" "}
-            <span class="ml-2 text-xs text-gray-400">{formatTime(props.row.time)}</span>
+            {props.row.text ?? "..."} <span class="message-time">{formatTime(props.row.time)}</span>
           </span>
         </div>
       </div>
@@ -114,7 +112,7 @@ function VirtualRow(props: {
     <div
       ref={element}
       data-index={props.item.index}
-      class={["absolute top-0 left-0 min-h-18.75 w-full", { "opacity-60": props.faded }]}
+      class={["messages-row", { "messages-row-faded": props.faded }]}
       style={{ transform: `translateY(${props.item.start}px)` }}
     >
       {props.children}
@@ -122,11 +120,7 @@ function VirtualRow(props: {
   );
 }
 
-export const MessagesComp = (props: {
-  friend: Friend;
-  sessionUser: SafeUser;
-  trustVersion: number;
-}) => {
+export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) => {
   let scroller!: HTMLDivElement;
   const [items, setItems] = createSignal<Shown[]>([]);
   const [pending, setPending] = createSignal<OutboxRecord[]>([]);
@@ -167,59 +161,71 @@ export const MessagesComp = (props: {
     setItems(loaded);
   };
 
-  createEffect(
-    () => ({
-      revision: chat.revision,
-      trustVersion: props.trustVersion,
-      contactId: props.friend.id,
-      userId: props.sessionUser.id,
+  const showPending = async (contactId: number) => {
+    const outbox = await sessionStore.listOutbox().catch(() => []);
+    setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+  };
+
+  const ids = createMemo(() => ({ contactId: props.friend.id, userId: props.sessionUser.id }), {
+    equals: (a, b) => a.contactId === b.contactId && a.userId === b.userId,
+  });
+
+  // From here on, whatever arrives or is sent is shown without fetching it.
+  let isLoaded = false;
+  createEffect(ids, ({ contactId, userId }) =>
+    onDelivery((messages) => {
+      const theirs = messages.filter(
+        ({ senderId, recipientId }) => senderId === contactId || recipientId === contactId,
+      );
+      void (async () => {
+        if (theirs.length > 0) {
+          commit(await decrypt(theirs, userId, contactId));
+        }
+        await showPending(contactId);
+      })();
     }),
-    ({ revision, contactId, userId }) => {
-      // Wait for the first sync, which decrypts everything in order.
-      if (revision === 0) {
+  );
+
+  // The newest page, once: the first sync decrypts everything in order.
+  createEffect(
+    () => ({ ...ids(), revision: chat.revision }),
+    ({ contactId, userId, revision }) => {
+      if (revision === 0 || isLoaded) {
         return undefined;
       }
       let cancelled = false;
-
+      isLoaded = true;
       const load = async () => {
         try {
-          const newest = loaded.at(-1)?.message?.id ?? 0;
-          const isFirst = newest === 0;
-          let page = await api.messages(contactId);
-          const firstPageHasMore = page.hasMore;
-          const fetched = [...page.messages];
-          // Catch up without leaving a hole, however long we were away.
-          // oxlint-disable-next-line no-unmodified-loop-condition
-          while (!isFirst && page.hasMore && page.messages[0].id > newest) {
-            page = await api.messages(contactId, page.messages[0].id);
-            fetched.unshift(...page.messages);
-          }
-          // Failed messages are retried: the devices may be trusted by now.
-          const failed = loaded.flatMap((item) =>
-            item.failed && item.message ? [item.message] : [],
-          );
-          const shown = await decrypt([...failed, ...fetched], userId, contactId);
-          const outbox = await sessionStore.listOutbox();
-          if (!cancelled) {
-            commit(shown);
-            setPending(outbox.filter(({ input }) => input.receiverId === contactId));
-            if (isFirst) {
-              setHasMore(firstPageHasMore);
-            }
-          }
+          const page = await api.messages(contactId);
+          const shown = await decrypt(page.messages, userId, contactId);
+          commit(shown);
+          setHasMore(page.hasMore);
         } catch {
-          const outbox = await sessionStore.listOutbox().catch(() => []);
-          if (!cancelled) {
-            setPending(outbox.filter(({ input }) => input.receiverId === contactId));
-          }
+          // Tried again with the next change.
+          isLoaded = false;
+        }
+        if (!cancelled) {
+          await showPending(contactId);
         }
       };
-
       void load();
       return () => {
         cancelled = true;
       };
     },
+  );
+
+  // Who is trusted may have changed, so what failed is tried again.
+  createEffect(
+    () => ({ ...ids(), retries: chat.retries }),
+    ({ contactId, userId }) => {
+      const failed = loaded.flatMap((item) => (item.failed && item.message ? [item.message] : []));
+      if (failed.length > 0) {
+        void decrypt(failed, userId, contactId).then(commit);
+      }
+    },
+    { defer: true },
   );
 
   const fetchPrevious = async () => {
@@ -281,7 +287,7 @@ export const MessagesComp = (props: {
     <div
       ref={scroller}
       id="messages"
-      class="scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch flex h-full flex-1 flex-col gap-4 overflow-y-auto p-3 [overflow-anchor:none]"
+      class="messages"
       onScroll={() => {
         atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
         if (scroller.scrollTop < 200) {
@@ -289,10 +295,10 @@ export const MessagesComp = (props: {
         }
       }}
     >
-      <div class="relative w-full shrink-0" style={{ height: `${totalSize()}px` }}>
+      <div class="messages-canvas" style={{ height: `${totalSize()}px` }}>
         <Show when={isLoadingMore() && hasMore()}>
-          <div class="absolute inset-x-0 top-0 my-4 flex justify-center">
-            <Loader2 class="h-6 w-6 animate-spin" />
+          <div class="messages-loading">
+            <Loader2 class="icon-spin-lg" />
           </div>
         </Show>
         <For each={virtual().items} keyed={(item) => item.key}>
