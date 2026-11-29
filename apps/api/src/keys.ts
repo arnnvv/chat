@@ -15,7 +15,7 @@ import { Hono } from "hono";
 
 import type { Services } from "@/context";
 import { type Device, devices, oneTimePreKeys, signedPreKeys } from "@/db/schema";
-import { areFriends } from "@/friends";
+import { areFriends, notifyDevices } from "@/friends";
 import { body, type Env, fail, id, limit, requireVerified } from "@/http";
 
 const MAX_KEYS_PER_UPLOAD = 100;
@@ -198,6 +198,7 @@ keys.post("/devices", requireVerified, async (c) => {
     await tx.insert(oneTimePreKeys).values(oneTime.map((key) => oneTimeRow(device.id, key)));
     return device.id;
   });
+  await notifyDevices(services, me);
   return c.json({ deviceId });
 });
 
@@ -220,6 +221,7 @@ keys.delete("/devices/:id", requireVerified, async (c) => {
   const me = c.get("user").id;
   const device = await ownDevice(services, me, id(c.req.param("id")));
   await services.db.delete(devices).where(eq(devices.id, device.id));
+  await notifyDevices(services, me);
   return c.json({ message: "Device removed." });
 });
 

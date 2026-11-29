@@ -2,6 +2,7 @@ import { cryptoStore } from "@chat/core/crypto-store";
 import {
   configureTransport,
   decryptConversationMessage,
+  deviceDirectory,
   flushOutbox,
   maintainDeviceKeys,
   syncMessages,
@@ -27,6 +28,8 @@ import { CustomToast } from "@/components/CustomToast";
 export interface ChatState {
   /** Changes whenever new messages may be readable. 0 until the first sync. */
   revision: number;
+  /** Changes when messages that couldn't be read are worth another try. */
+  retries: number;
   /** Whether friends and requests have been fetched. */
   loaded: boolean;
   friends: Friend[];
@@ -39,6 +42,7 @@ export interface ChatState {
 
 const initial = (): ChatState => ({
   revision: 0,
+  retries: 0,
   loaded: false,
   friends: [],
   requests: [],
@@ -55,6 +59,24 @@ let userId = 0;
 let ready = false;
 /** Announced over realtime, but not yet fetched. */
 const announced = new Set<number>();
+/** Sent by this tab, so their echoes say nothing new. */
+const sentHere = new Set<string>();
+/** How far this tab has got. Other tabs get further on their own. */
+let cursor: number | undefined;
+/** Whether the next sync should also look a little further back. */
+let lookBack = true;
+
+type Delivery = (messages: Message[]) => void;
+/** Open conversations, which show what arrives without asking for it. */
+const deliveries = new Set<Delivery>();
+
+/** `listener` gets every message as it arrives or has been sent. */
+export function onDelivery(listener: Delivery) {
+  deliveries.add(listener);
+  return () => {
+    deliveries.delete(listener);
+  };
+}
 const isOpen = (contactId: number) =>
   window.location.pathname.split("/").at(-1)?.split("--").map(Number).includes(contactId) ?? false;
 
@@ -162,46 +184,112 @@ export const refreshFriends = coalesce(async () => {
   }
 });
 
-const bumpRevision = () =>
+/** Try again what couldn't be read: who is trusted may have changed. */
+export const retryUnreadable = () =>
   setState((draft) => {
-    draft.revision += 1;
+    draft.retries += 1;
   });
+
+function deliver(messages: Message[]) {
+  let hasStranger = false;
+  setState((draft) => {
+    for (const message of messages) {
+      const contactId = message.senderId === userId ? message.recipientId : message.senderId;
+      const friend = draft.friends.find(({ id }) => id === contactId);
+      if (!friend) {
+        hasStranger = true;
+      } else if (message.id > (friend.lastMessage?.id ?? 0)) {
+        friend.lastMessage = message;
+      }
+    }
+  });
+  // Also when nothing arrived: what is waiting to be sent may have changed.
+  for (const listener of deliveries) {
+    listener(messages);
+  }
+  return hasStranger;
+}
+
+async function flush() {
+  const { sent, rejected } = await flushOutbox((clientMessageId) => sentHere.add(clientMessageId));
+  for (const { record, reason } of rejected) {
+    const to = record.input.receiverId;
+    setState((draft) => {
+      const earlier = draft.returned[to];
+      draft.returned[to] = earlier ? `${earlier}\n${record.plaintext}` : record.plaintext;
+    });
+    toast.error(`Failed to send message: ${reason}`, { id: "message-error" });
+  }
+  deliver(sent.map(({ message }) => message));
+}
+
+/** Sends what is waiting. Receiving is left to `sync`. */
+export const sendWaiting = coalesce(async () => {
+  try {
+    await flush();
+  } catch (error) {
+    console.error("Outbox:", error);
+    deliver([]);
+  }
+});
 
 export const sync = coalesce(async () => {
   if (!ready) {
     return;
   }
+  const overlap = lookBack;
+  lookBack = false;
+  const received: Message[] = [];
+  const arrived: Message[] = [];
+  const expected = [...announced];
   try {
-    const { rejected } = await flushOutbox();
-    for (const { record, reason } of rejected) {
-      const to = record.input.receiverId;
-      setState((draft) => {
-        const earlier = draft.returned[to];
-        draft.returned[to] = earlier ? `${earlier}\n${record.plaintext}` : record.plaintext;
-      });
-      toast.error(`Failed to send message: ${reason}`, { id: "message-error" });
-    }
-    const arrived: Message[] = [];
-    const fresh = await syncMessages(userId, (message) => {
-      if (announced.delete(message.id)) {
-        arrived.push(message);
-      }
+    await flush();
+    const result = await syncMessages(userId, {
+      after: cursor,
+      overlap,
+      onMessage: (message) => {
+        received.push(message);
+        if (announced.delete(message.id)) {
+          arrived.push(message);
+        }
+      },
     });
-    bumpRevision();
-    if (fresh.length > 0 || arrived.length > 0) {
-      await refreshFriends();
-    }
-    for (const message of arrived) {
-      await announce(message);
+    cursor = result.cursor;
+    if (expected.some((id) => announced.has(id)) && !overlap) {
+      // Its id came before ones already seen.
+      lookBack = true;
+      void sync();
+    } else {
+      for (const id of expected) announced.delete(id);
     }
   } catch (error) {
+    lookBack ||= overlap;
     if (!(error instanceof ApiError)) {
       console.error("Sync:", error);
     }
-    // Still let what is stored on this device be shown.
-    bumpRevision();
+  }
+  const hasStranger = deliver(received);
+  // Only now: until a sync has ended, nothing else may decrypt. Also after a
+  // failure, to show what is stored on this device.
+  setState((draft) => {
+    draft.revision += 1;
+  });
+  if (hasStranger) {
+    await refreshFriends();
+  }
+  if (overlap) {
+    retryUnreadable();
+  }
+  for (const message of arrived) {
+    await announce(message);
   }
 });
+
+/** For when something may have been missed, rather than announced. */
+function catchUp() {
+  lookBack = true;
+  void sync();
+}
 
 /** Called once this browser is known to hold this account's keys. */
 export function deviceReady() {
@@ -254,6 +342,10 @@ export function startChat(id: number) {
   userId = id;
   ready = false;
   announced.clear();
+  sentHere.clear();
+  cursor = undefined;
+  lookBack = true;
+  deviceDirectory.forget();
   setState(initial);
 
   const pusher = new Pusher(import.meta.env.VITE_PUSHER_KEY, {
@@ -284,10 +376,21 @@ export function startChat(id: number) {
   });
   const channel = pusher.subscribe(`private-user__${id}`);
   // Also fires after a reconnect, which is when messages may have been missed.
-  channel.bind("pusher:subscription_succeeded", sync);
-  channel.bind("message", (event: { id: number }) => {
+  channel.bind("pusher:subscription_succeeded", () => {
+    deviceDirectory.forget();
+    catchUp();
+    void refreshFriends();
+  });
+  channel.bind("message", (event: { id: number; clientMessageId?: string }) => {
+    if (event.clientMessageId !== undefined && sentHere.delete(event.clientMessageId)) {
+      return;
+    }
     announced.add(event.id);
     void sync();
+  });
+  channel.bind("devices", () => {
+    deviceDirectory.forget();
+    retryUnreadable();
   });
   channel.bind(
     "incoming_friend_request",
@@ -305,13 +408,23 @@ export function startChat(id: number) {
   );
   channel.bind("new_friend", refreshFriends);
 
+  // While realtime is connected it says when there is something to fetch.
   const wake = () => {
-    if (document.visibilityState === "visible") {
-      void sync();
+    if (document.visibilityState !== "visible") {
+      return;
+    }
+    if (pusher.connection.state !== "connected") {
+      catchUp();
       void refreshFriends();
+    } else {
+      void sendWaiting();
     }
   };
-  window.addEventListener("online", wake);
+  const online = () => {
+    catchUp();
+    void refreshFriends();
+  };
+  window.addEventListener("online", online);
   window.addEventListener("focus", wake);
   document.addEventListener("visibilitychange", wake);
   // In case realtime is blocked or down.
@@ -321,7 +434,7 @@ export function startChat(id: number) {
   return () => {
     ready = false;
     clearInterval(timer);
-    window.removeEventListener("online", wake);
+    window.removeEventListener("online", online);
     window.removeEventListener("focus", wake);
     document.removeEventListener("visibilitychange", wake);
     pusher.disconnect();

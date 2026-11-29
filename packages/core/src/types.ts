@@ -98,7 +98,11 @@ export interface ChatTransport {
   addOneTimePreKeys(deviceId: number, keys: OneTimePreKeyInput[]): Promise<void>;
   rotateSignedPreKey(deviceId: number, key: SignedPreKeyInput): Promise<void>;
   sendMessage(input: SendMessageInput): Promise<Message>;
-  syncMessages(after: number): Promise<{ messages: Message[]; done: boolean }>;
+  /** Leaves out what `exceptDevice` sent, but counts it towards `cursor`. */
+  syncMessages(
+    after: number,
+    exceptDevice?: number,
+  ): Promise<{ messages: Message[]; cursor: number; done: boolean }>;
 }
 
 /** `status` is 0 when the server could not be reached. */

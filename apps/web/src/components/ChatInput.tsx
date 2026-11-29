@@ -3,7 +3,7 @@ import type { Friend } from "@chat/core/types";
 import { createEffect, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
 
-import { chat, sync, takeReturned } from "@/chat";
+import { chat, sendWaiting, takeReturned } from "@/chat";
 import { Button } from "@/components/ui/button";
 
 export const ChatInput = (props: { onSent: () => void; receiver: Friend; sessionId: number }) => {
@@ -48,7 +48,7 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
     try {
       await turn;
       // Stored on this device now. Sending it goes on in the background.
-      void sync().then(() => props.onSent());
+      void sendWaiting().then(() => props.onSent());
     } catch (e) {
       const errorMessage = e instanceof Error ? e.message : "An unknown error occurred.";
       toast.error(`Failed to send message: ${errorMessage}`, { id: "message-error" });
