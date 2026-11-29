@@ -8,7 +8,7 @@ export type SafeUser = Pick<
 export type PublicDeviceInfo = Pick<
   Device,
   "id" | "userId" | "publicKey" | "identitySigningPublicKey" | "name"
->;
+> & { passkeyCertificate?: string | null };
 
 export type SafeUserWithDevices = SafeUser & {
   devices: PublicDeviceInfo[];
@@ -31,6 +31,7 @@ export function toPublicDevice(device: Device): PublicDeviceInfo {
     publicKey: device.publicKey,
     identitySigningPublicKey: device.identitySigningPublicKey,
     name: device.name,
+    passkeyCertificate: device.passkeyCertificate,
   };
 }
 

@@ -3,6 +3,7 @@ import type { EncryptedEnvelope, MessageHeader } from "./double-ratchet";
 
 const X25519_KEY_LENGTH = 32;
 const NONCE_LENGTH = 12;
+const KEM_CIPHERTEXT_LENGTH = 1088;
 const GCM_TAG_LENGTH = 16;
 const MAX_CIPHERTEXT_BASE64_LENGTH = 512 * 1024;
 const MAX_UINT32 = 0xffffffff;
@@ -11,6 +12,7 @@ const MAX_KEY_ID = 0x7fffffff;
 export interface X3DHTransportData {
   senderIdentityDHKey: string;
   senderEphemeralKey: string;
+  kemCiphertext: string;
   usedSignedPreKeyId: number;
   usedOneTimePreKeyId?: number;
 }
@@ -55,7 +57,7 @@ function isKeyId(value: unknown): value is number {
 }
 
 function decodesToLength(value: unknown, length: number) {
-  if (typeof value !== "string" || value.length > 128) {
+  if (typeof value !== "string" || value.length > Math.ceil(length / 3) * 4) {
     return false;
   }
   try {
@@ -70,6 +72,7 @@ function isX3DHTransportData(value: unknown): value is X3DHTransportData {
     isRecord(value) &&
     decodesToLength(value.senderIdentityDHKey, X25519_KEY_LENGTH) &&
     decodesToLength(value.senderEphemeralKey, X25519_KEY_LENGTH) &&
+    decodesToLength(value.kemCiphertext, KEM_CIPHERTEXT_LENGTH) &&
     isKeyId(value.usedSignedPreKeyId) &&
     (value.usedOneTimePreKeyId === undefined ||
       isKeyId(value.usedOneTimePreKeyId))

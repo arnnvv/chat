@@ -58,6 +58,7 @@ export const devices = createTable(
       .notNull()
       .default(""),
     name: varchar("name", { length: 100 }).notNull(),
+    passkeyCertificate: text("passkey_certificate"),
     createdAt: timestamp("created_at", {
       withTimezone: true,
       mode: "date",
@@ -193,6 +194,7 @@ export const signedPreKeys = createTable(
     keyId: integer("key_id").notNull(),
     publicKey: text("public_key").notNull(),
     signature: text("signature").notNull(),
+    kemPublicKey: text("kem_public_key").notNull().default(""),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", {
       withTimezone: true,

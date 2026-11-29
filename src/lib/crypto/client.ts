@@ -21,6 +21,7 @@ import {
 import {
   ed25519Sign,
   equal,
+  generateKemKeyPair,
   generateX25519KeyPair,
   type KeyPair,
 } from "./primitives";
@@ -213,6 +214,7 @@ export async function encryptForTrustedDevice(
         identityKey: pinnedSigningKey,
         identityDHKey: pinnedDHKey,
         signedPreKey,
+        kemPreKey: decodeBase64(bundle.signedPreKey.kemPublicKey),
         signedPreKeySig: decodeBase64(bundle.signedPreKey.signature),
         signedPreKeyId: bundle.signedPreKey.keyId,
         ...(bundle.oneTimePreKey
@@ -226,6 +228,7 @@ export async function encryptForTrustedDevice(
       const pendingPreKey: X3DHTransportData = {
         senderIdentityDHKey: encodeBase64(identityKeys.dhKeyPair.publicKey),
         senderEphemeralKey: encodeBase64(x3dhResult.ephemeralPublicKey),
+        kemCiphertext: encodeBase64(x3dhResult.kemCiphertext),
         usedSignedPreKeyId: x3dhResult.usedSignedPreKeyId,
         ...(x3dhResult.usedOneTimePreKeyId !== undefined
           ? { usedOneTimePreKeyId: x3dhResult.usedOneTimePreKeyId }
@@ -277,7 +280,7 @@ async function createResponderSession(
   const signedPreKey = await sessionStore.getSignedPreKey(
     handshake.usedSignedPreKeyId,
   );
-  if (!signedPreKey) {
+  if (!signedPreKey?.kemKeyPair) {
     throw new DecryptionError(
       "failed",
       "Signed pre-key is unavailable for this message.",
@@ -304,6 +307,8 @@ async function createResponderSession(
     oneTimePreKeyPrivate,
     senderIdentityDHKey,
     senderEphemeralKey,
+    signedPreKey.kemKeyPair.privateKey,
+    decodeBase64(handshake.kemCiphertext),
   );
 
   return initRatchetAsResponder(
@@ -378,10 +383,16 @@ async function decryptRatchetConversationMessage(
       const current = await getChatDevicesAction(contact.id);
       await trustStore.trustOnFirstUse(
         contact.id,
-        (current?.contact ?? []).filter(
-          (device) => device.id === senderDeviceId,
-        ),
+        // All of them: whichever device introduced the passkey must be seen
+        // together with it.
+        current?.contact ?? [],
       );
+      pin = (await loadTrustContext()).pins.get(senderDeviceId);
+    }
+    if (!pin && message.senderId === currentUserId) {
+      // Our own device: accepted only if our passkey approved it.
+      const current = await getChatDevicesAction(contact.id);
+      await trustStore.trustCertifiedOwnDevices(current?.own ?? []);
       pin = (await loadTrustContext()).pins.get(senderDeviceId);
     }
     if (!pin || pin.userId !== message.senderId) {
@@ -501,10 +512,15 @@ export function signSignedPreKey(
   signingPrivateKey: Uint8Array,
   identityDHPublicKey: Uint8Array,
   signedPreKeyPublicKey: Uint8Array,
+  kemPublicKey: Uint8Array,
 ) {
   return ed25519Sign(
     signingPrivateKey,
-    signedPreKeySignatureMessage(identityDHPublicKey, signedPreKeyPublicKey),
+    signedPreKeySignatureMessage(
+      identityDHPublicKey,
+      signedPreKeyPublicKey,
+      kemPublicKey,
+    ),
   );
 }
 
@@ -550,10 +566,18 @@ type PublishedSignedPreKey = NonNullable<
 /** Whether what the server is handing out is current and usable by us. */
 function isPublishedPreKeyHealthy(
   published: PublishedSignedPreKey | null | undefined,
-  localActive: { id: number; keyPair: KeyPair } | null,
+  localActive: {
+    id: number;
+    keyPair: KeyPair;
+    kemKeyPair: KeyPair | null;
+  } | null,
   identityKeys: { signingKeyPair: KeyPair; dhKeyPair: KeyPair },
 ) {
-  if (!published || !localActive || published.keyId !== localActive.id) {
+  if (
+    !published ||
+    !localActive?.kemKeyPair ||
+    published.keyId !== localActive.id
+  ) {
     return false;
   }
 
@@ -566,10 +590,15 @@ function isPublishedPreKeyHealthy(
     const publicKey = decodeBase64(published.publicKey);
     return (
       equal(publicKey, localActive.keyPair.publicKey) &&
+      equal(
+        decodeBase64(published.kemPublicKey),
+        localActive.kemKeyPair.publicKey,
+      ) &&
       verifySignedPreKey(
         identityKeys.signingKeyPair.publicKey,
         identityKeys.dhKeyPair.publicKey,
         publicKey,
+        decodeBase64(published.kemPublicKey),
         decodeBase64(published.signature),
       )
     );
@@ -616,10 +645,12 @@ async function rotateSignedPreKeyIfNeeded(
 
   const nextSignedPreKeyId = generateKeyId();
   const nextSignedPreKey = generateX25519KeyPair();
+  const nextKemKeyPair = generateKemKeyPair();
   const signature = signSignedPreKey(
     identityKeys.signingKeyPair.privateKey,
     identityKeys.dhKeyPair.publicKey,
     nextSignedPreKey.publicKey,
+    nextKemKeyPair.publicKey,
   );
 
   // Store the private key before publishing, so nobody can start a
@@ -627,6 +658,7 @@ async function rotateSignedPreKeyIfNeeded(
   await sessionStore.saveSignedPreKey(
     nextSignedPreKeyId,
     nextSignedPreKey,
+    nextKemKeyPair,
     signature,
     { isActive: false },
   );
@@ -636,6 +668,7 @@ async function rotateSignedPreKeyIfNeeded(
     signedPreKey: {
       keyId: nextSignedPreKeyId,
       publicKey: encodeBase64(nextSignedPreKey.publicKey),
+      kemPublicKey: encodeBase64(nextKemKeyPair.publicKey),
       signature: encodeBase64(signature),
     },
   });
@@ -650,6 +683,7 @@ async function rotateSignedPreKeyIfNeeded(
   await sessionStore.saveSignedPreKey(
     nextSignedPreKeyId,
     nextSignedPreKey,
+    nextKemKeyPair,
     signature,
     { isActive: true },
   );
@@ -702,6 +736,7 @@ export async function resolveMessageTargets(contact: {
   }
 
   await trustStore.trustOnFirstUse(contact.id, capable);
+  await trustStore.trustCertifiedOwnDevices(current.own);
   const trust = await loadTrustContext();
   const usablePin = (device: PublicDeviceInfo) =>
     isUsable(trustStateFor(device, trust))

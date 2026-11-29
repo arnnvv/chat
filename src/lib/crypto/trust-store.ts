@@ -2,9 +2,18 @@ import {
   cryptoStore,
   getCryptoDB,
   TRUSTED_DEVICE_STORE_NAME,
+  TRUSTED_PASSKEY_STORE_NAME,
 } from "../crypto-store";
 import { decodeBase64, encodeBase64 } from "../encoding";
 import type { PublicDeviceInfo } from "../safe-user";
+import {
+  currentRelyingParty,
+  deviceChallenge,
+  parseCertificate,
+  verifyCertificate,
+  verifyVouch,
+} from "./passkey";
+import { equal } from "./primitives";
 import { sessionStore } from "./session-store";
 
 /**
@@ -32,7 +41,17 @@ export type DeviceTrustState =
   | "changed"
   | "unsupported";
 
+/** A user's passkey as this browser remembers it. */
+export interface TrustedPasskey {
+  userId: number;
+  publicKey: string;
+  verifiedAt: number | null;
+  /** True for the passkey this browser itself used during device setup. */
+  own: boolean;
+}
+
 export interface TrustContext {
+  passkeys: Map<number, TrustedPasskey>;
   pins: Map<number, TrustedDevice>;
   ownDeviceId: number | null;
   ownIdentity: { identitySigningKey: string; identityDHKey: string } | null;
@@ -70,119 +89,272 @@ function waitForTransaction(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-async function getAllPins() {
-  const db = await getCryptoDB();
-  const transaction = db.transaction(TRUSTED_DEVICE_STORE_NAME, "readonly");
-  const request = transaction.objectStore(TRUSTED_DEVICE_STORE_NAME).getAll();
-  const records = await new Promise<TrustedDevice[]>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result as TrustedDevice[]);
+function readAll<T>(store: IDBObjectStore): Promise<T[]> {
+  return new Promise((resolve, reject) => {
+    const request = store.getAll();
+    request.onsuccess = () => resolve(request.result as T[]);
     request.onerror = () => reject(request.error);
   });
-  await waitForTransaction(transaction);
-  return new Map(records.map((record) => [record.deviceId, record]));
 }
 
-async function putPins(
-  devices: PublicDeviceInfo[],
+/** The passkey that signed this device's keys, or null. */
+export function certifyingPasskey(device: PublicDeviceInfo) {
+  const keys = deviceKeys(device);
+  const certificate = parseCertificate(device.passkeyCertificate);
+  const relyingParty = currentRelyingParty();
+  if (
+    !keys ||
+    !certificate ||
+    "deviceSignature" in certificate ||
+    !relyingParty
+  ) {
+    return null;
+  }
+  return verifyCertificate(
+    certificate,
+    { userId: device.userId, ...keys },
+    relyingParty,
+  )
+    ? certificate.passkeyPublicKey
+    : null;
+}
+
+/** The passkey this device names as its account's. Not proof of anything. */
+function vouchedPasskey(device: PublicDeviceInfo) {
+  const keys = deviceKeys(device);
+  const proof = parseCertificate(device.passkeyCertificate);
+  return keys &&
+    proof &&
+    "deviceSignature" in proof &&
+    verifyVouch(proof, { userId: device.userId, ...keys })
+    ? proof.passkeyPublicKey
+    : null;
+}
+
+function introducedPasskey(devices: PublicDeviceInfo[]) {
+  for (const device of [...devices].sort((a, b) => a.id - b.id)) {
+    const publicKey = certifyingPasskey(device) ?? vouchedPasskey(device);
+    if (publicKey) {
+      return { device, publicKey };
+    }
+  }
+  return null;
+}
+
+/** The passkey to compare and store for a user: that of their oldest device. */
+export function passkeyOf(devices: PublicDeviceInfo[]) {
+  return introducedPasskey(devices)?.publicKey ?? null;
+}
+
+function toPin(
+  device: PublicDeviceInfo,
   verifiedAt: number | null,
-  clearVerifiedUserId?: number,
+): TrustedDevice | null {
+  const keys = deviceKeys(device);
+  return keys
+    ? { deviceId: device.id, userId: device.userId, ...keys, verifiedAt }
+    : null;
+}
+
+/**
+ * Runs one read-modify-write over both trust stores in a single transaction,
+ * so two tabs can't both believe they are seeing a contact for the first time.
+ */
+async function updateTrust(
+  change: (
+    current: { pins: TrustedDevice[]; passkeys: TrustedPasskey[] },
+    stores: { pins: IDBObjectStore; passkeys: IDBObjectStore },
+  ) => void,
 ) {
   const db = await getCryptoDB();
-  const transaction = db.transaction(TRUSTED_DEVICE_STORE_NAME, "readwrite");
+  const transaction = db.transaction(
+    [TRUSTED_DEVICE_STORE_NAME, TRUSTED_PASSKEY_STORE_NAME],
+    "readwrite",
+  );
   const done = waitForTransaction(transaction);
-  const store = transaction.objectStore(TRUSTED_DEVICE_STORE_NAME);
-
-  const putAll = () => {
-    for (const device of devices) {
-      const keys = deviceKeys(device);
-      if (keys) {
-        store.put({
-          deviceId: device.id,
-          userId: device.userId,
-          ...keys,
-          verifiedAt,
-        } satisfies TrustedDevice);
-      }
-    }
+  const pins = transaction.objectStore(TRUSTED_DEVICE_STORE_NAME);
+  const passkeys = transaction.objectStore(TRUSTED_PASSKEY_STORE_NAME);
+  const pinRequest = pins.getAll();
+  const passkeyRequest = passkeys.getAll();
+  passkeyRequest.onsuccess = () => {
+    change(
+      {
+        pins: pinRequest.result as TrustedDevice[],
+        passkeys: passkeyRequest.result as TrustedPasskey[],
+      },
+      { pins, passkeys },
+    );
   };
-
-  if (clearVerifiedUserId === undefined) {
-    putAll();
-  } else {
-    const request = store.getAll();
-    request.onsuccess = () => {
-      for (const pin of request.result as TrustedDevice[]) {
-        if (pin.userId === clearVerifiedUserId) {
-          store.put({ ...pin, verifiedAt: null });
-        }
-      }
-      putAll();
-    };
-  }
-
   await done;
 }
 
 export const trustStore = {
-  /** Stores exactly the keys shown in the safety-number comparison. */
-  pinDevices: (devices: PublicDeviceInfo[]) => putPins(devices, Date.now()),
+  /** Stores exactly the keys and passkeys shown in the safety comparison. */
+  pinDevices: (devices: PublicDeviceInfo[]) =>
+    updateTrust(({ passkeys }, stores) => {
+      const verifiedAt = Date.now();
+      for (const device of devices) {
+        const pin = toPin(device, verifiedAt);
+        if (pin) {
+          stores.pins.put(pin);
+        }
+      }
+      for (const userId of new Set(devices.map((device) => device.userId))) {
+        const existing = passkeys.find((entry) => entry.userId === userId);
+        if (existing?.own) {
+          continue;
+        }
+        const publicKey = passkeyOf(
+          devices.filter((device) => device.userId === userId),
+        );
+        if (publicKey) {
+          stores.passkeys.put({ userId, publicKey, verifiedAt, own: false });
+        }
+      }
+    }),
 
   /**
    * Accepts a contact's current keys without comparing safety numbers. Only
    * ever called from an explicit choice; the contact stops being verified.
    */
   acceptWithoutVerifying: (userId: number, devices: PublicDeviceInfo[]) =>
-    putPins(
-      devices.filter((device) => device.userId === userId),
-      null,
-      userId,
-    ),
+    updateTrust(({ pins }, stores) => {
+      const theirs = devices.filter((device) => device.userId === userId);
+      for (const pin of pins) {
+        if (pin.userId === userId) {
+          stores.pins.put({ ...pin, verifiedAt: null });
+        }
+      }
+      for (const device of theirs) {
+        const pin = toPin(device, null);
+        if (pin) {
+          stores.pins.put(pin);
+        }
+      }
+      const publicKey = passkeyOf(theirs);
+      if (publicKey) {
+        stores.passkeys.put({
+          userId,
+          publicKey,
+          verifiedAt: null,
+          own: false,
+        });
+      } else {
+        stores.passkeys.delete(userId);
+      }
+    }),
 
   /**
    * Stores a contact's keys the first time they are seen. Never replaces a
-   * stored key, and never adds a device to a contact the user has verified:
-   * that would let the server undo the verification. The check and the write
-   * share one transaction, so two tabs can't both be "first".
+   * stored key. Once a contact has a passkey, only devices it signed are
+   * added. A verified contact never gains an unsigned device, or a new
+   * passkey, without the user's say-so.
    */
-  trustOnFirstUse: async (userId: number, devices: PublicDeviceInfo[]) => {
-    const db = await getCryptoDB();
-    const transaction = db.transaction(TRUSTED_DEVICE_STORE_NAME, "readwrite");
-    const done = waitForTransaction(transaction);
-    const store = transaction.objectStore(TRUSTED_DEVICE_STORE_NAME);
-    const request = store.getAll();
-
-    request.onsuccess = () => {
-      const pins = request.result as TrustedDevice[];
-      if (
-        pins.some((pin) => pin.userId === userId && pin.verifiedAt !== null)
-      ) {
-        return;
-      }
-      const known = new Set(pins.map((pin) => pin.deviceId));
-      for (const device of devices) {
-        const keys = deviceKeys(device);
-        if (device.userId === userId && keys && !known.has(device.id)) {
-          store.put({
-            deviceId: device.id,
-            userId,
-            ...keys,
-            verifiedAt: null,
-          } satisfies TrustedDevice);
+  trustOnFirstUse: (userId: number, devices: PublicDeviceInfo[]) =>
+    updateTrust(({ pins, passkeys }, stores) => {
+      const theirs = devices.filter((device) => device.userId === userId);
+      const verified = pins.some(
+        (pin) => pin.userId === userId && pin.verifiedAt !== null,
+      );
+      let passkey = passkeys.find((entry) => entry.userId === userId);
+      // The one device that introduced the passkey is accepted with it.
+      let introducerId: number | undefined;
+      if (!passkey && !verified) {
+        const introduced = introducedPasskey(theirs);
+        if (introduced) {
+          const { publicKey } = introduced;
+          introducerId = introduced.device.id;
+          passkey = { userId, publicKey, verifiedAt: null, own: false };
+          stores.passkeys.put(passkey);
         }
       }
-    };
+      if (!passkey && verified) {
+        return;
+      }
 
-    await done;
-  },
+      const known = new Set(pins.map((pin) => pin.deviceId));
+      for (const device of theirs) {
+        if (
+          known.has(device.id) ||
+          (passkey &&
+            device.id !== introducerId &&
+            certifyingPasskey(device) !== passkey.publicKey)
+        ) {
+          continue;
+        }
+        const pin = toPin(device, passkey?.verifiedAt ?? null);
+        if (pin) {
+          stores.pins.put(pin);
+        }
+      }
+    }),
+
+  /** Adds our own devices that our own passkey signed, and nothing else. */
+  trustCertifiedOwnDevices: (devices: PublicDeviceInfo[]) =>
+    updateTrust(({ pins, passkeys }, stores) => {
+      const known = new Set(pins.map((pin) => pin.deviceId));
+      for (const device of devices) {
+        const passkey = passkeys.find(
+          (entry) =>
+            entry.userId === device.userId &&
+            (entry.own || entry.verifiedAt !== null),
+        );
+        if (
+          !passkey ||
+          known.has(device.id) ||
+          certifyingPasskey(device) !== passkey.publicKey
+        ) {
+          continue;
+        }
+        const pin = toPin(device, passkey.verifiedAt);
+        if (pin) {
+          stores.pins.put(pin);
+        }
+      }
+    }),
+
+  /**
+   * Remembers the passkey the user just used on this browser, and trusts the
+   * device whose fingerprint was read back from inside that passkey.
+   */
+  saveOwnPasskey: (
+    userId: number,
+    publicKey: string,
+    firstDevice: Uint8Array | null = null,
+    ownDevices: PublicDeviceInfo[] = [],
+  ) =>
+    updateTrust((_, stores) => {
+      const verifiedAt = Date.now();
+      stores.passkeys.put({ userId, publicKey, verifiedAt, own: true });
+      for (const device of ownDevices) {
+        const keys = deviceKeys(device);
+        const pin = toPin(device, verifiedAt);
+        if (
+          firstDevice &&
+          keys &&
+          pin &&
+          device.userId === userId &&
+          equal(deviceChallenge({ userId, ...keys }), firstDevice)
+        ) {
+          stores.pins.put(pin);
+        }
+      }
+    }),
 };
 
-export function isUsable(state: DeviceTrustState) {
-  return state === "verified" || state === "trusted";
-}
-
 export async function loadTrustContext(): Promise<TrustContext> {
-  const [pins, storedDeviceId, identityKeys] = await Promise.all([
-    getAllPins(),
+  const db = await getCryptoDB();
+  const transaction = db.transaction(
+    [TRUSTED_DEVICE_STORE_NAME, TRUSTED_PASSKEY_STORE_NAME],
+    "readonly",
+  );
+  const [pins, passkeys] = await Promise.all([
+    readAll<TrustedDevice>(transaction.objectStore(TRUSTED_DEVICE_STORE_NAME)),
+    readAll<TrustedPasskey>(
+      transaction.objectStore(TRUSTED_PASSKEY_STORE_NAME),
+    ),
+  ]);
+  const [storedDeviceId, identityKeys] = await Promise.all([
     cryptoStore.getDeviceId(),
     sessionStore.getIdentityKeys(),
   ]);
@@ -192,7 +364,8 @@ export async function loadTrustContext(): Promise<TrustContext> {
     : Number.NaN;
 
   return {
-    pins,
+    pins: new Map(pins.map((pin) => [pin.deviceId, pin])),
+    passkeys: new Map(passkeys.map((entry) => [entry.userId, entry])),
     ownDeviceId: Number.isInteger(parsedDeviceId) ? parsedDeviceId : null,
     ownIdentity: identityKeys
       ? {
@@ -203,6 +376,10 @@ export async function loadTrustContext(): Promise<TrustContext> {
         }
       : null,
   };
+}
+
+export function isUsable(state: DeviceTrustState) {
+  return state === "verified" || state === "trusted";
 }
 
 export function trustStateFor(
@@ -226,6 +403,10 @@ export function trustStateFor(
 
   const pin = context.pins.get(device.id);
   if (!pin) {
+    const passkey = context.passkeys.get(device.userId);
+    if (passkey && certifyingPasskey(device) === passkey.publicKey) {
+      return passkey.verifiedAt !== null ? "verified" : "trusted";
+    }
     return "new";
   }
 

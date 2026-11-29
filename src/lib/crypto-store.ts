@@ -1,5 +1,5 @@
 export const DB_NAME = "chat-crypto-v2";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 // Protocol v1 keys and messages; nothing can use them any more.
 const RETIRED_DB_NAME = "chat-crypto-db";
 export const CONFIG_STORE_NAME = "device-config";
@@ -9,6 +9,7 @@ export const ONE_TIME_PREKEY_STORE_NAME = "one-time-prekeys";
 export const RATCHET_SESSION_STORE_NAME = "ratchet-sessions";
 export const MESSAGE_CACHE_STORE_NAME = "message-cache";
 export const TRUSTED_DEVICE_STORE_NAME = "trusted-devices";
+export const TRUSTED_PASSKEY_STORE_NAME = "trusted-passkeys";
 
 let db: IDBDatabase | null = null;
 
@@ -50,6 +51,12 @@ const upgradeCryptoDB = (dbInstance: IDBDatabase): void => {
   if (!dbInstance.objectStoreNames.contains(TRUSTED_DEVICE_STORE_NAME)) {
     dbInstance.createObjectStore(TRUSTED_DEVICE_STORE_NAME, {
       keyPath: "deviceId",
+    });
+  }
+
+  if (!dbInstance.objectStoreNames.contains(TRUSTED_PASSKEY_STORE_NAME)) {
+    dbInstance.createObjectStore(TRUSTED_PASSKEY_STORE_NAME, {
+      keyPath: "userId",
     });
   }
 };
