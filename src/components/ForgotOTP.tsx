@@ -14,11 +14,7 @@ import { resendOTPForgotPassword, verifyOTPForgotPassword } from "@/actions";
 
 const OTP_LENGTH = 8;
 
-export const ForgotOTP = ({
-  userEmail,
-}: {
-  userEmail: string;
-}): JSX.Element => {
+export const ForgotOTP = ({ userEmail }: { userEmail: string }) => {
   const [isPending, startTransition] = useTransition();
   const [isResendPending, startResendTransition] = useTransition();
   const router = useRouter();

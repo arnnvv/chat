@@ -25,7 +25,7 @@ export const FriendRequests = ({
 }: {
   incommingFriendReqs: IncomingFriendRequest[];
   sessionId: number;
-}): JSX.Element => {
+}) => {
   const [friendReqs, setFriendReqs] =
     useState<IncomingFriendRequest[]>(incommingFriendReqs);
 
@@ -33,7 +33,7 @@ export const FriendRequests = ({
     const channelName = toPusherKey(`private-user:${sessionId}`);
     pusherClient.subscribe(channelName);
 
-    const friendReqHandler = (payload: PusherPayload): void => {
+    const friendReqHandler = (payload: PusherPayload) => {
       const { senderId, senderEmail, senderName } = payload;
       setFriendReqs((prevReqs) => [
         ...prevReqs,

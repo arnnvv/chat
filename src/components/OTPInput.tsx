@@ -14,7 +14,7 @@ import { resendOTPAction, verifyOTPAction } from "@/actions";
 
 const OTP_LENGTH = 8;
 
-export function OTPInput({ userEmail }: { userEmail: string }): JSX.Element {
+export function OTPInput({ userEmail }: { userEmail: string }) {
   const [isPending, startTransition] = useTransition();
   const [isResendPending, startResendTransition] = useTransition();
   const [resendCooldown, setResendCooldown] = useState(0);

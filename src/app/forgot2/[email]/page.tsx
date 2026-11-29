@@ -4,11 +4,15 @@ import { getCurrentSession } from "@/actions";
 import { ForgotOTP } from "@/components/ForgotOTP";
 import { globalGETRateLimit } from "@/lib/request";
 
+// Reads the session and redirects before rendering, so render per request
+// (Next 16 Cache Components otherwise requires a Suspense boundary).
+export const instant = false;
+
 export default async function Page(props: {
   params: Promise<{
     email: string;
   }>;
-}): Promise<JSX.Element | undefined> {
+}) {
   if (!globalGETRateLimit()) return;
   const params = await props.params;
   const { session } = await getCurrentSession();

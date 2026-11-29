@@ -10,44 +10,38 @@ export interface KeyPair {
 
 const AES_KEY_LENGTH = 32;
 
-function getSubtle(): SubtleCrypto {
+function getSubtle() {
   return globalThis.crypto.subtle;
 }
 
-function normalizeBytes(bytes: Uint8Array): Uint8Array {
+function normalizeBytes(bytes: Uint8Array) {
   return Uint8Array.from(bytes);
 }
 
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+function toArrayBuffer(bytes: Uint8Array) {
   const normalized = normalizeBytes(bytes);
   const buffer = new ArrayBuffer(normalized.byteLength);
   new Uint8Array(buffer).set(normalized);
   return buffer;
 }
 
-export function generateX25519KeyPair(): KeyPair {
+export function generateX25519KeyPair() {
   const privateKey = x25519.utils.randomSecretKey();
   const publicKey = x25519.getPublicKey(privateKey);
   return { privateKey, publicKey };
 }
 
-export function x25519DH(
-  privateKey: Uint8Array,
-  publicKey: Uint8Array,
-): Uint8Array {
+export function x25519DH(privateKey: Uint8Array, publicKey: Uint8Array) {
   return x25519.getSharedSecret(privateKey, publicKey);
 }
 
-export function generateEd25519KeyPair(): KeyPair {
+export function generateEd25519KeyPair() {
   const privateKey = ed25519.utils.randomSecretKey();
   const publicKey = ed25519.getPublicKey(privateKey);
   return { privateKey, publicKey };
 }
 
-export function ed25519Sign(
-  privateKey: Uint8Array,
-  message: Uint8Array,
-): Uint8Array {
+export function ed25519Sign(privateKey: Uint8Array, message: Uint8Array) {
   return ed25519.sign(message, privateKey);
 }
 
@@ -55,7 +49,7 @@ export function ed25519Verify(
   publicKey: Uint8Array,
   message: Uint8Array,
   signature: Uint8Array,
-): boolean {
+) {
   return ed25519.verify(signature, message, publicKey);
 }
 
@@ -64,15 +58,15 @@ export function hkdfDerive(
   salt: Uint8Array,
   info: string,
   length: number,
-): Uint8Array {
+) {
   return hkdf(sha256, ikm, salt, new TextEncoder().encode(info), length);
 }
 
-export function hmacSHA256(key: Uint8Array, data: Uint8Array): Uint8Array {
+export function hmacSHA256(key: Uint8Array, data: Uint8Array) {
   return hmac(sha256, key, data);
 }
 
-async function importAesKey(rawKey: Uint8Array): Promise<CryptoKey> {
+async function importAesKey(rawKey: Uint8Array) {
   const normalizedKey = normalizeBytes(rawKey);
   if (normalizedKey.length !== AES_KEY_LENGTH) {
     throw new Error("AES-GCM key must be 32 bytes.");
@@ -94,7 +88,7 @@ export async function aeadEncrypt(
   key: Uint8Array,
   plaintext: Uint8Array,
   ad: Uint8Array,
-): Promise<{ ciphertext: Uint8Array; nonce: Uint8Array }> {
+) {
   const cryptoKey = await importAesKey(key);
   const nonce = generateNonce();
   const normalizedPlaintext = normalizeBytes(plaintext);
@@ -120,7 +114,7 @@ export async function aeadDecrypt(
   ciphertext: Uint8Array,
   nonce: Uint8Array,
   ad: Uint8Array,
-): Promise<Uint8Array> {
+) {
   const cryptoKey = await importAesKey(key);
   const normalizedCiphertext = normalizeBytes(ciphertext);
   const normalizedNonce = normalizeBytes(nonce);
@@ -138,11 +132,11 @@ export async function aeadDecrypt(
   return new Uint8Array(plaintext);
 }
 
-export function generateNonce(): Uint8Array {
+export function generateNonce() {
   return globalThis.crypto.getRandomValues(new Uint8Array(12));
 }
 
-export function concat(...arrays: Uint8Array[]): Uint8Array {
+export function concat(...arrays: Uint8Array[]) {
   const totalLength = arrays.reduce((sum, current) => sum + current.length, 0);
   const result = new Uint8Array(totalLength);
   let offset = 0;
@@ -155,11 +149,11 @@ export function concat(...arrays: Uint8Array[]): Uint8Array {
   return result;
 }
 
-export function wipe(array: Uint8Array): void {
+export function wipe(array: Uint8Array) {
   array.fill(0);
 }
 
-export function equal(a: Uint8Array, b: Uint8Array): boolean {
+export function equal(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) {
     return false;
   }

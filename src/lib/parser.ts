@@ -77,7 +77,7 @@ export class ObjectParser {
     return value as T;
   }
 
-  public getString(...path: string[]): string {
+  public getString(...path: string[]) {
     return this.getTyped<string>("string", path) as string;
   }
 
@@ -85,7 +85,7 @@ export class ObjectParser {
     return this.getTyped<string>("string", path, { optional: true });
   }
 
-  public getNumber(...path: string[]): number {
+  public getNumber(...path: string[]) {
     return this.getTyped<number>("number", path) as number;
   }
 }

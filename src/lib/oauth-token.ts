@@ -5,14 +5,14 @@ export class OAuth2Tokens {
     this.data = data;
   }
 
-  public tokenType(): string {
+  public tokenType() {
     if ("token_type" in this.data && typeof this.data.token_type === "string") {
       return this.data.token_type;
     }
     throw new Error("Missing or invalid 'token_type' field");
   }
 
-  public accessToken(): string {
+  public accessToken() {
     if (
       "access_token" in this.data &&
       typeof this.data.access_token === "string"
@@ -22,7 +22,7 @@ export class OAuth2Tokens {
     throw new Error("Missing or invalid 'access_token' field");
   }
 
-  public accessTokenExpiresInSeconds(): number {
+  public accessTokenExpiresInSeconds() {
     if ("expires_in" in this.data && typeof this.data.expires_in === "number") {
       return this.data.expires_in;
     }
@@ -33,14 +33,14 @@ export class OAuth2Tokens {
     return new Date(Date.now() + this.accessTokenExpiresInSeconds() * 1000);
   }
 
-  public hasRefreshToken(): boolean {
+  public hasRefreshToken() {
     return (
       "refresh_token" in this.data &&
       typeof this.data.refresh_token === "string"
     );
   }
 
-  public refreshToken(): string {
+  public refreshToken() {
     if (
       "refresh_token" in this.data &&
       typeof this.data.refresh_token === "string"
@@ -50,7 +50,7 @@ export class OAuth2Tokens {
     throw new Error("Missing or invalid 'refresh_token' field");
   }
 
-  public hasScopes(): boolean {
+  public hasScopes() {
     return "scope" in this.data && typeof this.data.scope === "string";
   }
 
@@ -61,7 +61,7 @@ export class OAuth2Tokens {
     throw new Error("Missing or invalid 'scope' field");
   }
 
-  public idToken(): string {
+  public idToken() {
     if ("id_token" in this.data && typeof this.data.id_token === "string") {
       return this.data.id_token;
     }

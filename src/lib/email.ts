@@ -36,18 +36,13 @@ export const createEmailVerificationRequest = async (
   return request;
 };
 
-export const deleteUserEmailVerificationRequest = async (
-  userId: number,
-): Promise<void> => {
+export const deleteUserEmailVerificationRequest = async (userId: number) => {
   await db
     .delete(emailVerificationRequests)
     .where(eq(emailVerificationRequests.userId, userId));
 };
 
-export const sendVerificationEmail = async (
-  email: string,
-  code: string,
-): Promise<void> => {
+export const sendVerificationEmail = async (email: string, code: string) => {
   const transporter = createTransport({
     host: appConfig.email.smtpHost,
     port: appConfig.email.smtpPort,
@@ -79,7 +74,7 @@ export const sendEmail = async ({
 }: {
   userId: number;
   email: string;
-}): Promise<void> => {
+}) => {
   const emailVerificationRequest = await createEmailVerificationRequest(
     userId,
     email,

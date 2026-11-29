@@ -2,17 +2,14 @@ import { cookies } from "next/headers";
 import { appConfig } from "./config";
 import { SESSION_COOKIE_NAME } from "./constants";
 
-export async function setSessionTokenCookie(
-  token: string,
-  expiresAt: Date,
-): Promise<void> {
+export async function setSessionTokenCookie(token: string, expiresAt: Date) {
   (await cookies()).set(SESSION_COOKIE_NAME, token, {
     ...appConfig.oauthCookieOptions,
     expires: expiresAt,
   });
 }
 
-export async function deleteSessionTokenCookie(): Promise<void> {
+export async function deleteSessionTokenCookie() {
   (await cookies()).set(SESSION_COOKIE_NAME, "", {
     ...appConfig.oauthCookieOptions,
     maxAge: 0,

@@ -7,7 +7,10 @@ import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getPaginatedMessages } from "@/actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { decryptConversationMessage } from "@/lib/crypto/client";
+import {
+  decryptConversationMessage,
+  describeDecryptionFailure,
+} from "@/lib/crypto/client";
 import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
 import { pusherClient } from "@/lib/pusher-client";
@@ -95,6 +98,7 @@ function ChatMessage({
 
 interface DecryptedMessage extends Message {
   decryptedContent: string | null;
+  decryptFailed?: boolean;
 }
 
 function mergeMessage(
@@ -119,13 +123,15 @@ export const MessagesComp = ({
   sessionImg,
   sessionId,
   initialMessages,
+  trustVersion,
 }: {
+  trustVersion: number;
   chatId: string;
   chatPartner: UserWithDevices;
   sessionId: number;
   sessionImg: string | null | undefined;
   initialMessages: Message[];
-}): JSX.Element => {
+}) => {
   const parentRef = useRef<HTMLDivElement>(null);
 
   const [decryptedMessages, setDecryptedMessages] = useState<
@@ -150,10 +156,11 @@ export const MessagesComp = ({
             contact: chatPartner,
           }),
         };
-      } catch {
+      } catch (error) {
         return {
           ...message,
-          decryptedContent: "[Encrypted message]",
+          decryptedContent: describeDecryptionFailure(error),
+          decryptFailed: true,
         };
       }
     },
@@ -209,6 +216,43 @@ export const MessagesComp = ({
     };
   }, [decryptSingleMessage, initialMessages]);
 
+  // After the user verifies devices, retry messages that were held back.
+  // Failed decryptions never consume ratchet or pre-key state, so this is safe.
+  const messagesRef = useRef(decryptedMessages);
+  useEffect(() => {
+    messagesRef.current = decryptedMessages;
+  }, [decryptedMessages]);
+
+  useEffect(() => {
+    if (trustVersion === 0) {
+      return;
+    }
+    let cancelled = false;
+
+    const retryFailed = async () => {
+      const failed = messagesRef.current.filter((m) => m.decryptFailed);
+      if (failed.length === 0) {
+        return;
+      }
+      const retried = new Map(
+        (await Promise.all(failed.map(decryptSingleMessage))).map((m) => [
+          m.id,
+          m,
+        ]),
+      );
+      if (!cancelled) {
+        setDecryptedMessages((prev) =>
+          prev.map((message) => retried.get(message.id) ?? message),
+        );
+      }
+    };
+
+    retryFailed();
+    return () => {
+      cancelled = true;
+    };
+  }, [trustVersion, decryptSingleMessage]);
+
   const virtualizer = useVirtualizer({
     count: decryptedMessages.length,
     getScrollElement: () => parentRef.current,
@@ -250,7 +294,7 @@ export const MessagesComp = ({
       }
     };
 
-    const pendingMessageHandler = (event: Event): void => {
+    const pendingMessageHandler = (event: Event) => {
       const customEvent = event as CustomEvent<PendingSentMessageEventDetail>;
       setDecryptedMessages((prev) =>
         mergeMessage(prev, {

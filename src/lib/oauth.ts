@@ -3,19 +3,19 @@ import { encodeBase64urlNoPadding } from "./encoding";
 import { GitHub } from "./github";
 import { Google } from "./google";
 
-export function generateState(): string {
+export function generateState() {
   const randomValues = new Uint8Array(32);
   crypto.getRandomValues(randomValues);
   return encodeBase64urlNoPadding(randomValues);
 }
 
-export function generateCodeVerifier(): string {
+export function generateCodeVerifier() {
   const randomValues = new Uint8Array(32);
   crypto.getRandomValues(randomValues);
   return encodeBase64urlNoPadding(randomValues);
 }
 
-export function generateNonce(): string {
+export function generateNonce() {
   const randomValues = new Uint8Array(32);
   crypto.getRandomValues(randomValues);
   return encodeBase64urlNoPadding(randomValues);

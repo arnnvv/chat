@@ -12,7 +12,11 @@ export const metadata: Metadata = {
   description: "Add a friend to your account",
 };
 
-export default async function Page(): Promise<JSX.Element> {
+// Reads the session and redirects before rendering, so render per request
+// (Next 16 Cache Components otherwise requires a Suspense boundary).
+export const instant = false;
+
+export default async function Page() {
   const { user } = await getCurrentSession();
   if (!user) return redirect("/login");
 

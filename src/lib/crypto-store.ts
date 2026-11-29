@@ -1,21 +1,18 @@
-export const DB_NAME = "chat-crypto-db";
-export const DB_VERSION = 2;
-export const KEY_STORE_NAME = "crypto-keys";
+export const DB_NAME = "chat-crypto-v2";
+export const DB_VERSION = 1;
+// Protocol v1 keys and messages; nothing can use them any more.
+const RETIRED_DB_NAME = "chat-crypto-db";
 export const CONFIG_STORE_NAME = "device-config";
 export const IDENTITY_KEY_STORE_NAME = "identity-keys";
 export const SIGNED_PREKEY_STORE_NAME = "signed-prekeys";
 export const ONE_TIME_PREKEY_STORE_NAME = "one-time-prekeys";
 export const RATCHET_SESSION_STORE_NAME = "ratchet-sessions";
-export const SKIPPED_MESSAGE_KEY_STORE_NAME = "skipped-message-keys";
 export const MESSAGE_CACHE_STORE_NAME = "message-cache";
+export const TRUSTED_DEVICE_STORE_NAME = "trusted-devices";
 
 let db: IDBDatabase | null = null;
 
 const upgradeCryptoDB = (dbInstance: IDBDatabase): void => {
-  if (!dbInstance.objectStoreNames.contains(KEY_STORE_NAME)) {
-    dbInstance.createObjectStore(KEY_STORE_NAME);
-  }
-
   if (!dbInstance.objectStoreNames.contains(CONFIG_STORE_NAME)) {
     dbInstance.createObjectStore(CONFIG_STORE_NAME);
   }
@@ -43,18 +40,17 @@ const upgradeCryptoDB = (dbInstance: IDBDatabase): void => {
     });
   }
 
-  if (!dbInstance.objectStoreNames.contains(SKIPPED_MESSAGE_KEY_STORE_NAME)) {
-    const store = dbInstance.createObjectStore(SKIPPED_MESSAGE_KEY_STORE_NAME, {
-      keyPath: "id",
-    });
-    store.createIndex("remoteDeviceId", "remoteDeviceId", { unique: false });
-  }
-
   if (!dbInstance.objectStoreNames.contains(MESSAGE_CACHE_STORE_NAME)) {
     const store = dbInstance.createObjectStore(MESSAGE_CACHE_STORE_NAME, {
       keyPath: "id",
     });
     store.createIndex("messageId", "messageId", { unique: false });
+  }
+
+  if (!dbInstance.objectStoreNames.contains(TRUSTED_DEVICE_STORE_NAME)) {
+    dbInstance.createObjectStore(TRUSTED_DEVICE_STORE_NAME, {
+      keyPath: "deviceId",
+    });
   }
 };
 
@@ -70,8 +66,15 @@ export const getCryptoDB = (): Promise<IDBDatabase> => {
     };
 
     request.onsuccess = () => {
-      db = request.result;
-      resolve(db);
+      const opened = request.result;
+      // Don't block another tab that needs to upgrade the schema.
+      opened.onversionchange = () => {
+        opened.close();
+        db = null;
+      };
+      db = opened;
+      indexedDB.deleteDatabase(RETIRED_DB_NAME);
+      resolve(opened);
     };
 
     request.onupgradeneeded = (event) => {
@@ -105,18 +108,6 @@ export const performTransaction = async <T>(
 };
 
 export const cryptoStore = {
-  saveKey: async (keyName: string, key: CryptoKey): Promise<void> => {
-    await performTransaction(KEY_STORE_NAME, "readwrite", (store) =>
-      store.put(key, keyName),
-    );
-  },
-
-  getKey: async (keyName: string): Promise<CryptoKey | undefined> => {
-    return await performTransaction(KEY_STORE_NAME, "readonly", (store) =>
-      store.get(keyName),
-    );
-  },
-
   saveDeviceId: async (deviceId: string): Promise<void> => {
     await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) =>
       store.put(deviceId, "deviceId"),
@@ -130,11 +121,8 @@ export const cryptoStore = {
   },
 
   clearAll: async (): Promise<void> => {
-    await Promise.all([
-      performTransaction(KEY_STORE_NAME, "readwrite", (store) => store.clear()),
-      performTransaction(CONFIG_STORE_NAME, "readwrite", (store) =>
-        store.clear(),
-      ),
-    ]);
+    await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) =>
+      store.clear(),
+    );
   },
 };

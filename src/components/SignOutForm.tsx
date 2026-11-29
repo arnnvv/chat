@@ -20,7 +20,7 @@ export const SignOutFormComponent = ({
 }: {
   children: ReactNode;
   action: () => Promise<ActionResult>;
-}): JSX.Element => {
+}) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

@@ -1,17 +1,17 @@
-import { decodeBase64, encodeBase64 } from "../encoding";
 import {
   CONFIG_STORE_NAME,
   getCryptoDB,
   IDENTITY_KEY_STORE_NAME,
-  KEY_STORE_NAME,
   MESSAGE_CACHE_STORE_NAME,
   ONE_TIME_PREKEY_STORE_NAME,
   RATCHET_SESSION_STORE_NAME,
   SIGNED_PREKEY_STORE_NAME,
-  SKIPPED_MESSAGE_KEY_STORE_NAME,
+  TRUSTED_DEVICE_STORE_NAME,
 } from "../crypto-store";
-import type { RatchetSession, SkippedMessageKey } from "./double-ratchet";
+import { decodeBase64, encodeBase64 } from "../encoding";
+import type { RatchetSession } from "./double-ratchet";
 import type { KeyPair } from "./primitives";
+import type { X3DHTransportData } from "./wire-format";
 
 interface SerializedKeyPair {
   privateKey: string;
@@ -29,6 +29,7 @@ interface SignedPreKeyRecord {
   signature: string;
   createdAt: number;
   isActive: boolean;
+  deactivatedAt?: number;
 }
 
 interface OneTimePreKeyRecord {
@@ -46,22 +47,42 @@ interface RatchetSessionRecord {
   receivingChainKey: string | null;
   recvMessageNumber: number;
   previousSendingChainLength: number;
+  associatedData: string;
+  remoteIdentityDHKey: string;
+  handshakeEphemeralKey: string;
+  pendingPreKey: X3DHTransportData | null;
+  skippedKeys: Array<{ key: string; messageKey: string; timestamp: number }>;
 }
 
-interface SkippedMessageKeyRecord {
-  id: string;
-  remoteDeviceId: number;
-  lookupKey: string;
-  messageKey: string;
-  timestamp: number;
+/** A handshake someone already used with us, so it can't be replayed. */
+export interface UsedHandshake {
+  ephemeralKey: string;
+  signedPreKeyId: number;
 }
+
+/**
+ * Everything known about one remote device. `sessions[0]` is used for sending.
+ * Older ones are kept for receiving, because when both sides start a chat at
+ * once each briefly holds a session the other isn't sending on.
+ */
+export interface DeviceSessions {
+  sessions: RatchetSession[];
+  usedHandshakes: UsedHandshake[];
+}
+
+interface DeviceSessionsRecord {
+  remoteDeviceId: number;
+  sessions: RatchetSessionRecord[];
+  usedHandshakes: UsedHandshake[];
+}
+
+const MAX_SESSIONS_PER_DEVICE = 5;
 
 interface MessageCacheRecord {
   id: string;
   messageId: number;
   deviceId: number;
   plaintext: string;
-  protocolVersion: number;
   updatedAt: number;
 }
 
@@ -96,13 +117,19 @@ function serializeSession(session: RatchetSession): RatchetSessionRecord {
       : null,
     recvMessageNumber: session.recvMessageNumber,
     previousSendingChainLength: session.previousSendingChainLength,
+    associatedData: encodeBase64(session.associatedData),
+    remoteIdentityDHKey: encodeBase64(session.remoteIdentityDHKey),
+    handshakeEphemeralKey: encodeBase64(session.handshakeEphemeralKey),
+    pendingPreKey: session.pendingPreKey,
+    skippedKeys: Array.from(session.skippedKeys, ([key, entry]) => ({
+      key,
+      messageKey: encodeBase64(entry.messageKey),
+      timestamp: entry.timestamp,
+    })),
   };
 }
 
-function deserializeSession(
-  session: RatchetSessionRecord,
-  skippedKeys: Map<string, SkippedMessageKey>,
-): RatchetSession {
+function deserializeSession(session: RatchetSessionRecord): RatchetSession {
   return {
     remoteDeviceId: session.remoteDeviceId,
     dhKeyPair: deserializeKeyPair(session.dhKeyPair),
@@ -119,7 +146,19 @@ function deserializeSession(
       : null,
     recvMessageNumber: session.recvMessageNumber,
     previousSendingChainLength: session.previousSendingChainLength,
-    skippedKeys,
+    skippedKeys: new Map(
+      session.skippedKeys.map((entry) => [
+        entry.key,
+        {
+          messageKey: decodeBase64(entry.messageKey),
+          timestamp: entry.timestamp,
+        },
+      ]),
+    ),
+    associatedData: decodeBase64(session.associatedData),
+    remoteIdentityDHKey: decodeBase64(session.remoteIdentityDHKey),
+    handshakeEphemeralKey: decodeBase64(session.handshakeEphemeralKey),
+    pendingPreKey: session.pendingPreKey,
   };
 }
 
@@ -138,34 +177,20 @@ function waitForTransaction(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-async function getAllSkippedKeys(
+function toDeviceRecord(
   remoteDeviceId: number,
-): Promise<Map<string, SkippedMessageKey>> {
-  const db = await getCryptoDB();
-  const transaction = db.transaction(
-    SKIPPED_MESSAGE_KEY_STORE_NAME,
-    "readonly",
-  );
-  const store = transaction.objectStore(SKIPPED_MESSAGE_KEY_STORE_NAME);
-  const index = store.index("remoteDeviceId");
-  const request = index.getAll(remoteDeviceId);
-  const records = await waitForRequest(
-    request as IDBRequest<SkippedMessageKeyRecord[]>,
-  );
-  await waitForTransaction(transaction);
-
-  return new Map(
-    records.map((record) => [
-      record.lookupKey,
-      {
-        messageKey: decodeBase64(record.messageKey),
-        timestamp: record.timestamp,
-      },
-    ]),
-  );
+  state: DeviceSessions,
+): DeviceSessionsRecord {
+  return {
+    remoteDeviceId,
+    sessions: state.sessions
+      .slice(0, MAX_SESSIONS_PER_DEVICE)
+      .map(serializeSession),
+    usedHandshakes: state.usedHandshakes,
+  };
 }
 
-async function clearStore(storeName: string): Promise<void> {
+async function clearStore(storeName: string) {
   const db = await getCryptoDB();
   const transaction = db.transaction(storeName, "readwrite");
   transaction.objectStore(storeName).clear();
@@ -173,10 +198,7 @@ async function clearStore(storeName: string): Promise<void> {
 }
 
 export const sessionStore = {
-  saveIdentityKeys: async (
-    signingKeyPair: KeyPair,
-    dhKeyPair: KeyPair,
-  ): Promise<void> => {
+  saveIdentityKeys: async (signingKeyPair: KeyPair, dhKeyPair: KeyPair) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(IDENTITY_KEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(IDENTITY_KEY_STORE_NAME);
@@ -220,7 +242,7 @@ export const sessionStore = {
       createdAt?: number;
       isActive?: boolean;
     },
-  ): Promise<void> => {
+  ) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
@@ -262,7 +284,7 @@ export const sessionStore = {
     };
   },
 
-  markSignedPreKeyInactive: async (id: number): Promise<void> => {
+  markSignedPreKeyInactive: async (id: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
@@ -270,8 +292,40 @@ export const sessionStore = {
       | SignedPreKeyRecord
       | undefined;
     if (record) {
-      store.put({ ...record, isActive: false } satisfies SignedPreKeyRecord);
+      store.put({
+        ...record,
+        isActive: false,
+        deactivatedAt: Date.now(),
+      } satisfies SignedPreKeyRecord);
     }
+    await waitForTransaction(transaction);
+  },
+
+  /**
+   * Deletes signed pre-key private keys that were retired more than
+   * `gracePeriodMs` ago, so a later device compromise cannot recover
+   * old handshakes. Records retired before timestamps existed get one now.
+   */
+  pruneInactiveSignedPreKeys: async (gracePeriodMs: number) => {
+    const db = await getCryptoDB();
+    const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readwrite");
+    const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
+    const records = (await waitForRequest(
+      store.getAll(),
+    )) as SignedPreKeyRecord[];
+    const now = Date.now();
+
+    for (const record of records) {
+      if (record.isActive) {
+        continue;
+      }
+      if (record.deactivatedAt === undefined) {
+        store.put({ ...record, deactivatedAt: now });
+      } else if (now - record.deactivatedAt > gracePeriodMs) {
+        store.delete(record.id);
+      }
+    }
+
     await waitForTransaction(transaction);
   },
 
@@ -305,9 +359,7 @@ export const sessionStore = {
     };
   },
 
-  saveOneTimePreKeys: async (
-    keys: Array<{ id: number; keyPair: KeyPair }>,
-  ): Promise<void> => {
+  saveOneTimePreKeys: async (keys: Array<{ id: number; keyPair: KeyPair }>) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
@@ -324,7 +376,7 @@ export const sessionStore = {
 
   replaceOneTimePreKeys: async (
     keys: Array<{ id: number; keyPair: KeyPair }>,
-  ): Promise<void> => {
+  ) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readwrite");
     const store = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
@@ -352,14 +404,7 @@ export const sessionStore = {
     return record ? deserializeKeyPair(record.keyPair) : null;
   },
 
-  deleteOneTimePreKey: async (id: number): Promise<void> => {
-    const db = await getCryptoDB();
-    const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readwrite");
-    transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME).delete(id);
-    await waitForTransaction(transaction);
-  },
-
-  countOneTimePreKeys: async (): Promise<number> => {
+  countOneTimePreKeys: async () => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readonly");
     const count = await waitForRequest(
@@ -369,97 +414,88 @@ export const sessionStore = {
     return count;
   },
 
-  saveSession: async (
+  getDeviceSessions: async (
     remoteDeviceId: number,
-    session: RatchetSession,
-  ): Promise<void> => {
-    const db = await getCryptoDB();
-    const transaction = db.transaction(
-      [RATCHET_SESSION_STORE_NAME, SKIPPED_MESSAGE_KEY_STORE_NAME],
-      "readwrite",
-    );
-    const sessionStoreRef = transaction.objectStore(RATCHET_SESSION_STORE_NAME);
-    const skippedStoreRef = transaction.objectStore(
-      SKIPPED_MESSAGE_KEY_STORE_NAME,
-    );
-    const skippedIndex = skippedStoreRef.index("remoteDeviceId");
-
-    sessionStoreRef.put(serializeSession({ ...session, remoteDeviceId }));
-
-    const existingSkippedKeys = (await waitForRequest(
-      skippedIndex.getAll(remoteDeviceId),
-    )) as SkippedMessageKeyRecord[];
-    for (const record of existingSkippedKeys) {
-      skippedStoreRef.delete(record.id);
-    }
-
-    for (const [lookupKey, entry] of session.skippedKeys.entries()) {
-      skippedStoreRef.put({
-        id: `${remoteDeviceId}:${lookupKey}`,
-        remoteDeviceId,
-        lookupKey,
-        messageKey: encodeBase64(entry.messageKey),
-        timestamp: entry.timestamp,
-      } satisfies SkippedMessageKeyRecord);
-    }
-
-    await waitForTransaction(transaction);
-  },
-
-  getSession: async (
-    remoteDeviceId: number,
-  ): Promise<RatchetSession | null> => {
+  ): Promise<DeviceSessions> => {
     const db = await getCryptoDB();
     const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readonly");
     const record = (await waitForRequest(
       transaction.objectStore(RATCHET_SESSION_STORE_NAME).get(remoteDeviceId),
-    )) as RatchetSessionRecord | undefined;
-    await waitForTransaction(transaction);
+    )) as DeviceSessionsRecord | undefined;
 
-    if (!record) {
-      return null;
-    }
-
-    const skippedKeys = await getAllSkippedKeys(remoteDeviceId);
-    return deserializeSession(record, skippedKeys);
+    return {
+      sessions: record?.sessions.map(deserializeSession) ?? [],
+      usedHandshakes: record?.usedHandshakes ?? [],
+    };
   },
 
-  deleteSession: async (remoteDeviceId: number): Promise<void> => {
+  saveDeviceSessions: async (remoteDeviceId: number, state: DeviceSessions) => {
+    const db = await getCryptoDB();
+    const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readwrite");
+    transaction
+      .objectStore(RATCHET_SESSION_STORE_NAME)
+      .put(toDeviceRecord(remoteDeviceId, state));
+    await waitForTransaction(transaction);
+  },
+
+  /**
+   * Records a decrypted message in one transaction, so a crash can't advance
+   * the ratchet without keeping the text, or keep a spent one-time key.
+   */
+  commitDecryption: async (input: {
+    remoteDeviceId: number;
+    ownDeviceId: number;
+    messageId: number;
+    plaintext: string;
+    state: DeviceSessions;
+    consumedOneTimePreKeyId?: number;
+  }) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(
-      [RATCHET_SESSION_STORE_NAME, SKIPPED_MESSAGE_KEY_STORE_NAME],
+      [
+        RATCHET_SESSION_STORE_NAME,
+        MESSAGE_CACHE_STORE_NAME,
+        ONE_TIME_PREKEY_STORE_NAME,
+        SIGNED_PREKEY_STORE_NAME,
+      ],
       "readwrite",
     );
-    transaction.objectStore(RATCHET_SESSION_STORE_NAME).delete(remoteDeviceId);
-    const skippedStoreRef = transaction.objectStore(
-      SKIPPED_MESSAGE_KEY_STORE_NAME,
-    );
-    const skippedIndex = skippedStoreRef.index("remoteDeviceId");
-    const existingSkippedKeys = (await waitForRequest(
-      skippedIndex.getAll(remoteDeviceId),
-    )) as SkippedMessageKeyRecord[];
-    for (const record of existingSkippedKeys) {
-      skippedStoreRef.delete(record.id);
-    }
-    await waitForTransaction(transaction);
-  },
+    const done = waitForTransaction(transaction);
 
-  hasSession: async (remoteDeviceId: number): Promise<boolean> => {
-    const db = await getCryptoDB();
-    const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readonly");
-    const count = await waitForRequest(
-      transaction.objectStore(RATCHET_SESSION_STORE_NAME).count(remoteDeviceId),
+    // Once a signed pre-key is gone its handshakes can't be accepted anyway.
+    const liveSignedPreKeys = new Set(
+      await waitForRequest(
+        transaction.objectStore(SIGNED_PREKEY_STORE_NAME).getAllKeys(),
+      ),
     );
-    await waitForTransaction(transaction);
-    return count > 0;
+    transaction.objectStore(RATCHET_SESSION_STORE_NAME).put(
+      toDeviceRecord(input.remoteDeviceId, {
+        ...input.state,
+        usedHandshakes: input.state.usedHandshakes.filter((used) =>
+          liveSignedPreKeys.has(used.signedPreKeyId),
+        ),
+      }),
+    );
+    transaction.objectStore(MESSAGE_CACHE_STORE_NAME).put({
+      id: `${input.ownDeviceId}:${input.messageId}`,
+      messageId: input.messageId,
+      deviceId: input.ownDeviceId,
+      plaintext: input.plaintext,
+      updatedAt: Date.now(),
+    } satisfies MessageCacheRecord);
+    if (input.consumedOneTimePreKeyId !== undefined) {
+      transaction
+        .objectStore(ONE_TIME_PREKEY_STORE_NAME)
+        .delete(input.consumedOneTimePreKeyId);
+    }
+    await done;
   },
 
   cachePlaintext: async (
     messageId: number,
     deviceId: number,
     plaintext: string,
-    protocolVersion: number,
-  ): Promise<void> => {
+  ) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readwrite");
     transaction.objectStore(MESSAGE_CACHE_STORE_NAME).put({
@@ -467,7 +503,6 @@ export const sessionStore = {
       messageId,
       deviceId,
       plaintext,
-      protocolVersion,
       updatedAt: Date.now(),
     } satisfies MessageCacheRecord);
     await waitForTransaction(transaction);
@@ -476,7 +511,7 @@ export const sessionStore = {
   getCachedPlaintext: async (
     messageId: number,
     deviceId: number,
-  ): Promise<{ plaintext: string; protocolVersion: number } | null> => {
+  ): Promise<string | null> => {
     const db = await getCryptoDB();
     const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readonly");
     const record = (await waitForRequest(
@@ -486,26 +521,18 @@ export const sessionStore = {
     )) as MessageCacheRecord | undefined;
     await waitForTransaction(transaction);
 
-    if (!record) {
-      return null;
-    }
-
-    return {
-      plaintext: record.plaintext,
-      protocolVersion: record.protocolVersion,
-    };
+    return record?.plaintext ?? null;
   },
 
-  clearAll: async (): Promise<void> => {
+  clearAll: async () => {
     await Promise.all([
-      clearStore(KEY_STORE_NAME),
       clearStore(CONFIG_STORE_NAME),
       clearStore(IDENTITY_KEY_STORE_NAME),
       clearStore(SIGNED_PREKEY_STORE_NAME),
       clearStore(ONE_TIME_PREKEY_STORE_NAME),
       clearStore(RATCHET_SESSION_STORE_NAME),
-      clearStore(SKIPPED_MESSAGE_KEY_STORE_NAME),
       clearStore(MESSAGE_CACHE_STORE_NAME),
+      clearStore(TRUSTED_DEVICE_STORE_NAME),
     ]);
   },
 };

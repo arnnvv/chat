@@ -19,7 +19,7 @@ export const FormComponent = ({
 }: {
   children: ReactNode;
   action: (prevState: any, formdata: FormData) => Promise<ActionResult>;
-}): JSX.Element => {
+}) => {
   const [isPending, startTransition] = useTransition();
   const [, setFormState] = useState<ActionResult>({
     success: false,

@@ -9,7 +9,7 @@ import {
 import { generateCodeVerifier, generateState, github } from "@/lib/oauth";
 import { globalGETRateLimit } from "@/lib/request";
 
-export async function GET(request: Request): Promise<Response> {
+export async function GET(request: Request) {
   if (!(await globalGETRateLimit())) {
     return new Response("Too many requests", {
       status: 429,

@@ -5,11 +5,14 @@ import { type JSX, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { decryptConversationMessage } from "@/lib/crypto/client";
+import {
+  isRatchetMessagePayload,
+  parseStoredMessagePayload,
+} from "@/lib/crypto/wire-format";
 import { cryptoStore } from "@/lib/crypto-store";
 import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
 import { pusherClient } from "@/lib/pusher-client";
-import { parseStoredMessagePayload } from "@/lib/crypto/wire-format";
 import { chatHrefConstructor, toPusherKey } from "@/lib/utils";
 import { CustomToast } from "./CustomToast";
 
@@ -30,7 +33,7 @@ export const SidebarChatList = ({
 }: {
   sessionId: number;
   friends: UserWithDevices[];
-}): JSX.Element => {
+}) => {
   const [unseenMessagesCount, setUnseenMessagesCount] = useState<
     Record<number, number>
   >({});
@@ -64,10 +67,9 @@ export const SidebarChatList = ({
 
     const newMessageHandler = async (payload: NotificationPayload) => {
       const parsedPayload = parseStoredMessagePayload(payload.message.content);
-      const senderDeviceId =
-        parsedPayload && "senderDeviceId" in parsedPayload
-          ? parsedPayload.senderDeviceId
-          : null;
+      const senderDeviceId = isRatchetMessagePayload(parsedPayload)
+        ? parsedPayload.senderDeviceId
+        : null;
 
       if (
         ownDeviceId !== null &&
@@ -96,17 +98,15 @@ export const SidebarChatList = ({
       }
 
       if (shouldNotify) {
-        toast.custom(
-          (t: any): JSX.Element => (
-            <CustomToast
-              t={t}
-              href={`/dashboard/chat/${payload.chatId}`}
-              senderMessage={decryptedContent}
-              senderName={payload.contactName}
-              image={payload.contactImage}
-            />
-          ),
-        );
+        toast.custom((t: any) => (
+          <CustomToast
+            t={t}
+            href={`/dashboard/chat/${payload.chatId}`}
+            senderMessage={decryptedContent}
+            senderName={payload.contactName}
+            image={payload.contactImage}
+          />
+        ));
 
         setUnseenMessagesCount((prev) => ({
           ...prev,

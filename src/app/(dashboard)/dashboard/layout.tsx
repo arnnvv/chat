@@ -24,11 +24,7 @@ const sidebarNav: { id: number; name: string; href: string; Icon: Icon }[] = [
   { id: 1, name: "Add friend", href: "/dashboard/add", Icon: "UserPlus" },
 ];
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: ReactNode;
-}): JSX.Element {
+export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <div className="w-full flex h-screen">
       <div className="flex h-full w-full max-w-xs grow flex-col gap-y-5 overflow-y-auto border-r border-gray-200 bg-white px-6">

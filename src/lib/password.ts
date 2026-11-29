@@ -2,7 +2,7 @@ import { hash, verify } from "@node-rs/argon2";
 import { encodeHexLowerCase } from "./encoding";
 import { sha1 } from "./sha";
 
-export async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string) {
   return await hash(password, {
     memoryCost: 19456,
     timeCost: 2,
@@ -10,15 +10,10 @@ export async function hashPassword(password: string): Promise<string> {
     parallelism: 1,
   });
 }
-export async function verifyPasswordHash(
-  hash: string,
-  password: string,
-): Promise<boolean> {
+export async function verifyPasswordHash(hash: string, password: string) {
   return await verify(hash, password);
 }
-export async function verifyPasswordStrength(
-  password: string,
-): Promise<boolean> {
+export async function verifyPasswordStrength(password: string) {
   if (password.length < 8 || password.length > 255) {
     return false;
   }
@@ -39,7 +34,7 @@ export async function verifyPasswordStrength(
   return true;
 }
 
-export function generateRandomPassword(length: number): string {
+export function generateRandomPassword(length: number) {
   const array = new Uint8Array(length);
   crypto.getRandomValues(array);
   return Array.from(array, (byte) =>

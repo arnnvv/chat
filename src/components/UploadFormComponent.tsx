@@ -20,10 +20,7 @@ type UploadFormProps = {
   action: (formdata: FormData) => Promise<ActionResult>;
 };
 
-export const UploadFormComponent = ({
-  children,
-  action,
-}: UploadFormProps): JSX.Element => {
+export const UploadFormComponent = ({ children, action }: UploadFormProps) => {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [, setFormState] = useState<ActionResult>({

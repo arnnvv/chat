@@ -11,7 +11,7 @@ const ToastContent = ({
   senderName: string;
   senderMessage: string;
   image: string | null;
-}): JSX.Element => (
+}) => (
   <div className="flex items-center space-x-3">
     <div className="flex-shrink-0">
       <Avatar className="h-10 w-10">
@@ -41,7 +41,7 @@ export const CustomToast = ({
   senderName: string;
   senderMessage: string;
   image: string | null;
-}): JSX.Element => (
+}) => (
   <div
     className={cn(
       "max-w-md w-full bg-white shadow-lg rounded-lg pointer-events-auto flex items-center ring-1 ring-black ring-opacity-5 z-50",

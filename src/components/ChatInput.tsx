@@ -11,23 +11,18 @@ import {
 } from "react";
 import ReactTextareaAutosize from "react-textarea-autosize";
 import { toast } from "sonner";
-import {
-  fetchKeyBundleAction,
-  getVerifiedDeviceIdsForContact,
-  sendMessageAction,
-} from "@/actions";
+import { sendMessageAction } from "@/actions";
 import { Button } from "@/components/ui/button";
-import { cachePlaintextForMessage, encodePlaintext } from "@/lib/crypto/client";
 import {
-  initRatchetAsInitiator,
-  ratchetEncrypt,
-} from "@/lib/crypto/double-ratchet";
+  cachePlaintextForMessage,
+  encodePlaintext,
+  encryptForTrustedDevice,
+  resolveMessageTargets,
+} from "@/lib/crypto/client";
 import { sessionStore } from "@/lib/crypto/session-store";
-import { envelopeToTransport } from "@/lib/crypto/wire-format";
-import { initiateX3DH } from "@/lib/crypto/x3dh";
+import type { RatchetRecipientPayload } from "@/lib/crypto/wire-format";
 import { cryptoStore } from "@/lib/crypto-store";
 import type { Message } from "@/lib/db/schema";
-import { decodeBase64, encodeBase64 } from "@/lib/encoding";
 import type { UserWithDevices } from "@/lib/getFriends";
 
 interface PendingSentMessageEventDetail {
@@ -35,7 +30,7 @@ interface PendingSentMessageEventDetail {
   plaintext: string;
 }
 
-function emitPendingSentMessage(detail: PendingSentMessageEventDetail): void {
+function emitPendingSentMessage(detail: PendingSentMessageEventDetail) {
   window.dispatchEvent(
     new CustomEvent<PendingSentMessageEventDetail>("chat:message-sent", {
       detail,
@@ -43,85 +38,13 @@ function emitPendingSentMessage(detail: PendingSentMessageEventDetail): void {
   );
 }
 
-async function encryptForDevice(
-  remoteDeviceId: number,
-  plaintext: Uint8Array,
-): Promise<{
-  payload: ReturnType<typeof envelopeToTransport>;
-}> {
-  const identityKeys = await sessionStore.getIdentityKeys();
-  if (!identityKeys) {
-    throw new Error("Identity keys are unavailable on this device.");
-  }
-
-  let session = await sessionStore.getSession(remoteDeviceId);
-  let x3dh:
-    | {
-        senderIdentityDHKey: string;
-        senderEphemeralKey: string;
-        usedSignedPreKeyId: number;
-        usedOneTimePreKeyId?: number;
-      }
-    | undefined;
-
-  if (!session) {
-    const bundleResult = await fetchKeyBundleAction(remoteDeviceId);
-    if (!bundleResult.success || !bundleResult.bundle) {
-      throw new Error(
-        bundleResult.error ?? "Failed to fetch recipient bundle.",
-      );
-    }
-
-    const bundle = bundleResult.bundle;
-    const x3dhResult = await initiateX3DH(
-      identityKeys.dhKeyPair.privateKey,
-      identityKeys.dhKeyPair.publicKey,
-      {
-        identityKey: decodeBase64(bundle.identitySigningKey),
-        identityDHKey: decodeBase64(bundle.identityDHKey),
-        signedPreKey: decodeBase64(bundle.signedPreKey.publicKey),
-        signedPreKeySig: decodeBase64(bundle.signedPreKey.signature),
-        signedPreKeyId: bundle.signedPreKey.keyId,
-        ...(bundle.oneTimePreKey
-          ? {
-              oneTimePreKey: decodeBase64(bundle.oneTimePreKey.publicKey),
-              oneTimePreKeyId: bundle.oneTimePreKey.keyId,
-            }
-          : {}),
-      },
-    );
-
-    session = initRatchetAsInitiator(
-      x3dhResult.sharedSecret,
-      decodeBase64(bundle.signedPreKey.publicKey),
-      remoteDeviceId,
-    );
-
-    x3dh = {
-      senderIdentityDHKey: encodeBase64(identityKeys.dhKeyPair.publicKey),
-      senderEphemeralKey: encodeBase64(x3dhResult.ephemeralPublicKey),
-      usedSignedPreKeyId: x3dhResult.usedSignedPreKeyId,
-      ...(x3dhResult.usedOneTimePreKeyId !== undefined
-        ? { usedOneTimePreKeyId: x3dhResult.usedOneTimePreKeyId }
-        : {}),
-    };
-  }
-
-  const encrypted = await ratchetEncrypt(session, plaintext);
-  await sessionStore.saveSession(remoteDeviceId, encrypted.session);
-
-  return {
-    payload: envelopeToTransport(encrypted.envelope, x3dh),
-  };
-}
-
 export const ChatInput = ({
-  sender,
   receiver,
+  onSent,
 }: {
-  sender: UserWithDevices;
+  onSent: () => void;
   receiver: UserWithDevices;
-}): JSX.Element => {
+}) => {
   const textareaRef: RefObject<HTMLTextAreaElement | null> =
     useRef<HTMLTextAreaElement | null>(null);
 
@@ -157,45 +80,42 @@ export const ChatInput = ({
         );
       }
 
-      const verifiedRecipientDeviceIds = await getVerifiedDeviceIdsForContact(
-        receiver.id,
+      const targets = await resolveMessageTargets(receiver);
+      const plaintext = encodePlaintext(trimmedInput);
+      const results = await Promise.allSettled(
+        targets.map((device) => encryptForTrustedDevice(device, plaintext)),
       );
 
-      const verifiedRecipientDevices = receiver.devices.filter(
-        (device) =>
-          verifiedRecipientDeviceIds.includes(device.id) &&
-          device.identitySigningPublicKey.length > 0,
-      );
+      const recipients: Record<number, RatchetRecipientPayload> = {};
+      let deliveredToRecipient = false;
+      let failedDevices = 0;
+      results.forEach((result, index) => {
+        const target = targets[index];
+        if (result.status === "fulfilled") {
+          recipients[target.deviceId] = result.value;
+          if (target.userId === receiver.id) {
+            deliveredToRecipient = true;
+          }
+        } else {
+          failedDevices += 1;
+        }
+      });
 
-      if (verifiedRecipientDevices.length === 0) {
-        throw new Error(
-          `You have not verified any of ${receiver.username}'s Signal-capable devices.`,
+      if (!deliveredToRecipient) {
+        const firstError = results.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected",
         );
+        throw firstError?.reason instanceof Error
+          ? firstError.reason
+          : new Error("Could not encrypt for any device.");
       }
 
-      const senderOtherDevices = sender.devices.filter(
-        (device) =>
-          device.id !== senderDeviceId &&
-          device.identitySigningPublicKey.length > 0,
-      );
-
-      const targetDeviceIds = Array.from(
-        new Set(
-          [...verifiedRecipientDevices, ...senderOtherDevices].map(
-            (device) => device.id,
-          ),
-        ),
-      );
-
-      const plaintext = encodePlaintext(trimmedInput);
-      const recipients = Object.fromEntries(
-        await Promise.all(
-          targetDeviceIds.map(async (deviceId) => {
-            const encrypted = await encryptForDevice(deviceId, plaintext);
-            return [deviceId, encrypted.payload] as const;
-          }),
-        ),
-      );
+      if (failedDevices > 0) {
+        toast.warning(
+          `Message could not be encrypted for ${failedDevices} device(s).`,
+        );
+      }
 
       const response = await sendMessageAction({
         senderDeviceId,
@@ -205,7 +125,6 @@ export const ChatInput = ({
           senderDeviceId,
           recipients,
         },
-        protocolVersion: 2,
       });
 
       if (!response || response.error) {
@@ -216,12 +135,13 @@ export const ChatInput = ({
         throw new Error("The server did not return the stored message.");
       }
 
-      await cachePlaintextForMessage(response.sentMessage.id, trimmedInput, 2);
+      await cachePlaintextForMessage(response.sentMessage.id, trimmedInput);
       emitPendingSentMessage({
         message: response.sentMessage,
         plaintext: trimmedInput,
       });
 
+      onSent();
       setInput("");
       textareaRef.current?.focus();
     } catch (e) {
@@ -256,7 +176,7 @@ export const ChatInput = ({
         />
 
         <div
-          onClick={(): void => textareaRef.current?.focus()}
+          onClick={() => textareaRef.current?.focus()}
           className="py-2"
           aria-hidden="true"
         >

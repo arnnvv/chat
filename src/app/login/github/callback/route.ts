@@ -12,7 +12,7 @@ import { globalGETRateLimit } from "@/lib/request";
 import { setSessionTokenCookie } from "@/lib/session";
 import { upsertUserFromGitHubProfile } from "@/lib/user";
 
-export async function GET(request: Request): Promise<Response> {
+export async function GET(request: Request) {
   if (!(await globalGETRateLimit())) {
     return new Response("Too many requests", { status: 429 });
   }
