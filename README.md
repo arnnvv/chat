@@ -2,11 +2,11 @@
 
 End-to-end encrypted chat for the web.
 
-| Path            | What it is                                                       |
-| --------------- | ---------------------------------------------------------------- |
-| `apps/web`      | Vite + Solid 2 + Solid Router. Static files.                     |
-| `apps/api`      | Hono + Drizzle + Postgres. Accounts, ciphertext and public keys. |
-| `packages/core` | Crypto, trust, sync and outbox. No framework.                    |
+| Path            | What it is                                                  |
+| --------------- | ----------------------------------------------------------- |
+| `apps/web`      | Vite + Solid 2 + Solid Router. Static files.                |
+| `apps/api`      | Hono + Neon Postgres. Accounts, ciphertext and public keys. |
+| `packages/core` | Crypto, trust, sync and outbox. No framework.               |
 
 ## Develop
 
@@ -18,7 +18,7 @@ Needs Node 24.7+ and Bun 1.4.5. Copy `.env.example` to `.env` and fill it in.
     bun run test
     bun run typecheck
     bun l            # oxlint, type-aware
-    bun f            # oxfmt: format, sort imports and Tailwind classes
+    bun f            # oxfmt: format, sort imports
 
 Import with `@/` inside `apps/web` and `apps/api`, and with `@chat/core/` for
 anything in `packages/core`. Relative imports fail the lint.

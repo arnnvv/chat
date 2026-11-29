@@ -42,7 +42,7 @@ function Ready<T>(props: {
 }
 
 const AuthSkeleton = (props: { children: JSX.Element }) => (
-  <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">{props.children}</div>
+  <div class="page-center">{props.children}</div>
 );
 
 const Member = (props: { children: JSX.Element }) => (
@@ -70,7 +70,7 @@ function App(props: { children?: JSX.Element }) {
       <Navbar />
       <Errored
         fallback={(error, reset) => (
-          <div class="flex min-h-screen flex-col items-center justify-center gap-4">
+          <div class="page-message">
             <p>{messageOf(error())}</p>
             <Button onClick={reset}>Try again</Button>
           </div>

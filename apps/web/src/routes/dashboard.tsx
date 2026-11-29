@@ -17,32 +17,29 @@ export function DashboardLayout(props: { children: JSX.Element }) {
   createEffect(userId, (id) => startChat(id));
 
   return (
-    <div class="flex h-screen w-full">
-      <div class="flex h-full w-full max-w-xs grow flex-col gap-y-5 overflow-y-auto border-r border-gray-200 bg-white px-6">
-        <a href="/dashboard" class="flex h-16 shrink-10 items-center">
+    <div class="dashboard">
+      <div class="sidebar">
+        <a href="/dashboard" class="sidebar-logo">
           <Logo />
         </a>
 
-        <nav class="flex flex-1 flex-col">
-          <ul class="flex flex-1 flex-col gap-y-7">
+        <nav class="sidebar-nav">
+          <ul class="sidebar-sections">
             <li>
               <Show when={chat.loaded} fallback={<ChatListSkeleton />}>
                 <Show when={chat.friends.length > 0}>
-                  <div class="text-xs leading-6 font-semibold text-gray-400">Chats</div>
+                  <div class="sidebar-heading">Chats</div>
                   <SidebarChatList />
                 </Show>
               </Show>
             </li>
             <li>
-              <div class="text-xs leading-6 font-semibold text-gray-400">Overview</div>
-              <ul class="-mx-2 mt-2 space-y-1">
+              <div class="sidebar-heading">Overview</div>
+              <ul class="sidebar-links">
                 <li>
-                  <a
-                    href="/dashboard/add"
-                    class="group flex gap-3 rounded-md p-2 text-sm leading-6 font-semibold text-gray-700 hover:bg-gray-50 hover:text-cyan-500"
-                  >
-                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-[0.625rem] font-medium text-gray-400 group-hover:border-b group-hover:text-cyan-500">
-                      <UserPlus class="h-4 w-4" />
+                  <a href="/dashboard/add" class="sidebar-link">
+                    <span class="sidebar-link-icon">
+                      <UserPlus class="icon-4" />
                     </span>
                     <span class="truncate">Add friend</span>
                   </a>
@@ -50,21 +47,21 @@ export function DashboardLayout(props: { children: JSX.Element }) {
                 <li>
                   <Show
                     when={chat.loaded}
-                    fallback={<Skeleton height={36} width={200} containerClass="flex-1" />}
+                    fallback={<Skeleton height={36} width={200} containerClass="sidebar-grow" />}
                   >
                     <FriendRequestSidebarOption />
                   </Show>
                 </li>
               </ul>
             </li>
-            <li class="-mx-6 mt-auto flex flex-1 items-center gap-x-4 px-6 py-3 text-sm leading-6 font-semibold text-gray-900">
+            <li class="sidebar-profile">
               <UserProfileSection />
             </li>
           </ul>
         </nav>
       </div>
       <DeviceSetupCheck>
-        <aside class="container max-h-screen w-full py-16 md:py-12">{props.children}</aside>
+        <aside class="container dashboard-main">{props.children}</aside>
       </DeviceSetupCheck>
     </div>
   );
@@ -94,13 +91,13 @@ function Logo() {
 
 function ChatListSkeleton() {
   return (
-    <div class="space-y-2">
-      <div class="text-xs leading-6 font-semibold text-gray-400">Chats</div>
-      <div class="flex items-center gap-x-3 p-2">
+    <div class="stack-2">
+      <div class="sidebar-heading">Chats</div>
+      <div class="sidebar-skeleton">
         <Skeleton circle height={32} width={32} />
         <Skeleton height={20} width={120} />
       </div>
-      <div class="flex items-center gap-x-3 p-2">
+      <div class="sidebar-skeleton">
         <Skeleton circle height={32} width={32} />
         <Skeleton height={20} width={150} />
       </div>

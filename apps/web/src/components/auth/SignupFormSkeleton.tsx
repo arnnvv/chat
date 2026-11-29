@@ -4,40 +4,40 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function SignupFormSkeleton() {
   return (
-    <Card class="w-full max-w-md animate-pulse border-none bg-gray-100 shadow-none">
-      <CardHeader class="space-y-2 pb-6">
-        <Skeleton height={36} width={100} class="mx-auto" />
-        <Skeleton height={20} width={200} class="mx-auto" />
+    <Card class="auth-card-loading">
+      <CardHeader class="auth-header">
+        <Skeleton height={36} width={100} class="auth-skeleton-center" />
+        <Skeleton height={20} width={200} class="auth-skeleton-center" />
       </CardHeader>
-      <CardContent class="space-y-8">
-        <div class="space-y-4">
-          <div class="space-y-2">
+      <CardContent class="stack-8">
+        <div class="stack-4">
+          <div class="stack-2">
             <Skeleton height={20} width={80} />
             <Skeleton height={40} />
           </div>
-          <div class="space-y-2">
+          <div class="stack-2">
             <Skeleton height={20} width={80} />
             <Skeleton height={40} />
           </div>
-          <div class="space-y-2">
+          <div class="stack-2">
             <Skeleton height={20} width={80} />
             <Skeleton height={40} />
           </div>
         </div>
-        <Skeleton height={40} class="mt-6" />
+        <Skeleton height={40} class="auth-skeleton-gap" />
       </CardContent>
-      <CardFooter class="flex flex-col items-center space-y-6">
+      <CardFooter class="auth-footer">
         <Skeleton height={20} width={200} />
-        <div class="w-full">
-          <div class="relative py-4">
-            <div class="absolute inset-0 flex items-center">
-              <Separator class="w-full" />
+        <div class="full-width">
+          <div class="auth-divider">
+            <div class="auth-divider-line">
+              <Separator class="full-width" />
             </div>
-            <div class="relative flex justify-center text-xs uppercase">
-              <span class="bg-gray-100 px-2 text-muted-foreground">Or sign up with</span>
+            <div class="auth-divider-text">
+              <span class="auth-divider-label">Or sign up with</span>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-4">
+          <div class="auth-providers">
             <Skeleton height={40} />
             <Skeleton height={40} />
           </div>

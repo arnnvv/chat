@@ -290,12 +290,12 @@ export function SetupDevicePage() {
       when={!isOtherAccount()}
       fallback={<OtherAccount onDone={() => window.location.reload()} />}
     >
-      <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">
-        <Card class="w-full max-w-md">
+      <div class="page-center">
+        <Card class="setup-card">
           <form onSubmit={handleSubmit}>
             <CardHeader>
-              <CardTitle class="flex items-center gap-2 text-2xl">
-                <KeyRound class="h-6 w-6" />
+              <CardTitle class="setup-title">
+                <KeyRound class="icon-6" />
                 Secure Device Setup
               </CardTitle>
               <CardDescription>
@@ -304,10 +304,10 @@ export function SetupDevicePage() {
               </CardDescription>
             </CardHeader>
             <Show when={hasPasskeys() === true}>
-              <CardContent class="space-y-2">
+              <CardContent class="stack-2">
                 <Button
                   type="button"
-                  class="w-full"
+                  class="full-width"
                   isLoading={isPending() || isPrompting() || (!prepared() && !loadFailed())}
                   disabled={!prepared()}
                   onClick={handlePasskey}
@@ -319,7 +319,7 @@ export function SetupDevicePage() {
                       : "Set up with your passkey"}
                 </Button>
                 <Show when={loadFailed()}>
-                  <p class="text-sm text-red-600" role="alert">
+                  <p class="setup-error" role="alert">
                     Couldn't load your account. Reload the page to retry.
                   </p>
                 </Show>
@@ -327,7 +327,7 @@ export function SetupDevicePage() {
             </Show>
             <Show when={hasPasskeys() === false}>
               <CardContent>
-                <div class="space-y-2">
+                <div class="stack-2">
                   <Label for="device-name">Device Name</Label>
                   <Input
                     id="device-name"
@@ -341,7 +341,7 @@ export function SetupDevicePage() {
                 </div>
               </CardContent>
               <CardFooter>
-                <Button type="submit" class="w-full" isLoading={isPending()}>
+                <Button type="submit" class="full-width" isLoading={isPending()}>
                   {isPending() ? "Securing..." : "Save and Continue"}
                 </Button>
               </CardFooter>

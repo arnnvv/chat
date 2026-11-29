@@ -122,7 +122,7 @@ export function ChatInterface(props: { friend: Friend }) {
   };
 
   return (
-    <div class="flex h-full max-h-[calc(100vh-6rem)] flex-1 flex-col justify-between">
+    <div class="chat">
       <Show when={isReviewing() && security().trust}>
         {(trust) => (
           <DeviceVerificationModal
@@ -136,28 +136,28 @@ export function ChatInterface(props: { friend: Friend }) {
         )}
       </Show>
 
-      <div class="flex justify-between border-b-2 border-gray-200 py-3 sm:items-center">
-        <div class="relative flex items-center space-x-4">
+      <div class="chat-header">
+        <div class="chat-partner">
           <div class="relative">
-            <div class="relative h-8 w-8 sm:h-12 sm:w-12">
+            <div class="chat-partner-avatar">
               <Avatar src={props.friend.picture || ""}>{initial(props.friend)}</Avatar>
             </div>
           </div>
-          <div class="flex flex-col leading-tight">
-            <div class="flex items-center text-xl">
-              <span class="mr-3 font-semibold text-gray-700">{props.friend.username}</span>
+          <div class="chat-partner-names">
+            <div class="chat-partner-title">
+              <span class="chat-partner-name">{props.friend.username}</span>
             </div>
-            <span class="text-sm text-gray-600">{props.friend.email}</span>
+            <span class="chat-partner-email">{props.friend.email}</span>
           </div>
         </div>
         <button
           type="button"
           onClick={openSecurity}
           disabled={contactStates().length === 0}
-          class="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 disabled:opacity-50"
+          class="chat-security"
         >
-          <Show when={isVerified()} fallback={<ShieldAlert class="h-4 w-4" />}>
-            <ShieldCheck class="h-4 w-4 text-green-600" />
+          <Show when={isVerified()} fallback={<ShieldAlert class="icon-4" />}>
+            <ShieldCheck class="chat-security-verified" />
           </Show>
           {isVerified() ? "Verified" : "Security"}
         </button>
@@ -166,17 +166,12 @@ export function ChatInterface(props: { friend: Friend }) {
       <Show when={notice()}>
         {(current) => (
           <div
-            class={[
-              "border-l-4 p-3 text-sm",
-              current().urgent
-                ? "border-red-500 bg-red-100 text-red-700"
-                : "border-gray-400 bg-gray-100 text-gray-700",
-            ]}
+            class={["chat-notice", current().urgent ? "chat-notice-urgent" : "chat-notice-calm"]}
             role={current().urgent ? "alert" : "status"}
           >
             {current().text}
             <Show when={contactStates().length > 0}>
-              <button type="button" onClick={openSecurity} class="ml-1 font-bold underline">
+              <button type="button" onClick={openSecurity} class="chat-notice-review">
                 Review
               </button>
             </Show>

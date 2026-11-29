@@ -39,17 +39,17 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
 
   return (
     <div>
-      <h4 class="text-lg font-semibold">{props.friend.username}</h4>
-      <p class="mt-1 max-w-md truncate">
-        <span class="text-zinc-400">
+      <h4 class="recent-chat-name">{props.friend.username}</h4>
+      <p class="recent-chat-text">
+        <span class="recent-chat-you">
           {props.friend.lastMessage?.senderId === member().id ? "You: " : ""}
         </span>
         <Switch fallback={preview()}>
           <Match when={!props.friend.lastMessage}>No messages yet.</Match>
           <Match when={preview() === undefined}>Loading message...</Match>
           <Match when={preview() === null}>
-            <span class="flex items-center gap-1 text-gray-500 italic">
-              <Lock class="h-4 w-4" />
+            <span class="recent-chat-empty">
+              <Lock class="icon-4" />
               Encrypted Message
             </span>
           </Match>

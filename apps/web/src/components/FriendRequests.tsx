@@ -20,27 +20,27 @@ export const FriendRequests = () => (
   <For
     each={chat.requests}
     keyed={(request) => request.id}
-    fallback={<p class="text-sm text-zinc-500 italic">No friend requests..</p>}
+    fallback={<p class="requests-empty">No friend requests..</p>}
   >
     {(request) => (
-      <div class="flex items-center gap-4">
+      <div class="request">
         <UserPlus class="text-black" />
-        <p class="text-lg font-medium">{request().username || request().email}</p>
+        <p class="request-email">{request().username || request().email}</p>
         <button
           type="button"
           onClick={() => void respond(acceptFriendRequest, request().id)}
           aria-label="accept friend"
-          class="grid h-8 w-8 place-items-center rounded-full bg-cyan-500 transition hover:bg-cyan-600 hover:shadow-md"
+          class="request-accept"
         >
-          <Check class="h-3/4 w-3/4 font-semibold text-white" />
+          <Check class="request-icon" />
         </button>
         <button
           type="button"
           onClick={() => void respond(rejectFriendRequest, request().id)}
           aria-label="deny friend"
-          class="grid h-8 w-8 place-items-center rounded-full bg-red-600 transition hover:bg-red-700 hover:shadow-md"
+          class="request-reject"
         >
-          <X class="h-3/4 w-3/4 font-semibold text-white" />
+          <X class="request-icon" />
         </button>
       </div>
     )}

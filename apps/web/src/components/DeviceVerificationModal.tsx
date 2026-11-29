@@ -41,24 +41,24 @@ function DeviceList(props: {
 
   return (
     <div>
-      <h3 class="text-sm font-semibold">{props.title}</h3>
-      <ul class="mt-1 space-y-1">
+      <h3 class="device-list-title">{props.title}</h3>
+      <ul class="device-list">
         <For each={props.devices} keyed={(device) => device.id}>
           {(device) => (
-            <li class="flex items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1 text-sm">
+            <li class="device-row">
               <span class="truncate">
                 {device().name}
                 {device().id === props.trust.ownDeviceId ? " (this device)" : ""}
               </span>
-              <span class="flex shrink-0 items-center gap-2">
-                <span class="font-mono text-xs">{deviceFingerprint(device())}</span>
+              <span class="device-details">
+                <span class="device-fingerprint">{deviceFingerprint(device())}</span>
                 <span
                   class={[
-                    "text-xs",
+                    "device-state",
                     {
-                      "font-semibold text-red-600": stateOf(device()) === "changed",
-                      "text-green-700": stateOf(device()) === "verified",
-                      "text-yellow-700": !["changed", "verified"].includes(stateOf(device())),
+                      "device-state-changed": stateOf(device()) === "changed",
+                      "device-state-trusted": stateOf(device()) === "verified",
+                      "device-state-new": !["changed", "verified"].includes(stateOf(device())),
                     },
                   ]}
                 >
@@ -67,7 +67,7 @@ function DeviceList(props: {
                 <Show when={canApprove(device())}>
                   <button
                     type="button"
-                    class="text-xs font-semibold underline"
+                    class="device-approve"
                     onClick={() => props.onApprove?.(device())}
                   >
                     Approve
@@ -149,24 +149,22 @@ export function DeviceVerificationModal(props: {
   };
 
   return (
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
-        <h2 class="flex items-center gap-2 text-2xl font-bold">
-          <ShieldCheck class="text-blue-500" /> Chat security
+    <div class="dialog-backdrop">
+      <div class="dialog">
+        <h2 class="dialog-title">
+          <ShieldCheck class="dialog-title-icon" /> Chat security
         </h2>
-        <p class="mt-2 text-sm text-gray-600">
+        <p class="dialog-text">
           Optional: to rule out interception, compare this number with{" "}
-          <span class="font-semibold">{props.friend.username}</span> in person or on a call you
+          <span class="dialog-strong">{props.friend.username}</span> in person or on a call you
           trust. It covers every device of both of you, so it only matches if you both see exactly
           the same devices and keys.
         </p>
-        <div class="my-4 rounded-md bg-gray-100 p-4 text-center">
-          <div class="font-mono text-lg tracking-wider wrap-break-word">
-            {snapshot().safetyNumber}
-          </div>
+        <div class="dialog-number">
+          <div class="dialog-number-text">{snapshot().safetyNumber}</div>
         </div>
 
-        <div class="space-y-3">
+        <div class="stack-3">
           <DeviceList
             title="Your devices"
             devices={ownDevices()}
@@ -179,7 +177,7 @@ export function DeviceVerificationModal(props: {
             trust={props.trust}
           />
         </div>
-        <p class="mt-3 text-xs text-gray-500">
+        <p class="dialog-note">
           {ownDevices().some(isUntrusted)
             ? "Approve a device under “Your devices” only if you own it: each device shows its own code here as “(this device)”. The number covers only the ones you approved."
             : "Check that every device under “Your devices” is one you own: each device shows its own code here as “(this device)”."}{" "}
@@ -187,7 +185,7 @@ export function DeviceVerificationModal(props: {
           be listening in.
         </p>
 
-        <div class="mt-6 flex flex-wrap justify-end gap-3">
+        <div class="dialog-actions">
           <Button variant="ghost" onClick={() => props.onClose()}>
             Close
           </Button>
@@ -198,7 +196,7 @@ export function DeviceVerificationModal(props: {
           </Show>
           <Button onClick={handleVerify} disabled={isPending()}>
             <Show when={isPending()}>
-              <Loader2 class="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 class="icon-spin" />
             </Show>
             Numbers match — trust these devices
           </Button>

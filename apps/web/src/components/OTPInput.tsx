@@ -72,7 +72,7 @@ export function OTPInput(props: {
         <Show when={props.sendEmail}>
           <input type="hidden" name="userEmail" value={props.userEmail} />
         </Show>
-        <div class="flex justify-center space-x-4">
+        <div class="otp-inputs">
           <Repeat count={OTP_LENGTH}>
             {(index) => (
               <input
@@ -81,7 +81,7 @@ export function OTPInput(props: {
                 pattern="[A-Za-z0-9]"
                 maxlength={1}
                 required
-                class="h-16 w-12 border-b-2 border-gray-300 bg-transparent text-center text-2xl text-gray-800 uppercase transition-colors focus:border-blue-500 focus:outline-none"
+                class="otp-input"
                 onInput={(event) => handleInput(event.currentTarget, index)}
                 onKeyDown={(event) => {
                   if (event.key === "Backspace" && !event.currentTarget.value) {
@@ -97,16 +97,16 @@ export function OTPInput(props: {
         </div>
         <button type="submit" disabled={isPending()} class="hidden" />
       </form>
-      <div class="mt-4 flex items-center justify-between px-2">
+      <div class="otp-footer">
         <button
           type="button"
           onClick={handleResend}
           disabled={isResending() || cooldown() > 0}
-          class="text-sm text-blue-600 transition-colors hover:text-blue-800 disabled:cursor-not-allowed disabled:text-gray-400"
+          class="otp-resend"
         >
           {cooldown() > 0 ? `Resend OTP in ${cooldown()}s` : "Didn't Receive OTP?"}
         </button>
-        <p class="text-right text-sm text-gray-600">The OTP was sent to {props.userEmail}.</p>
+        <p class="otp-time">The OTP was sent to {props.userEmail}.</p>
       </div>
     </div>
   );

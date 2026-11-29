@@ -42,35 +42,33 @@ function ChatMessage(props: {
 }) {
   return (
     <div class="chat-message">
-      <div class={["flex items-end space-x-2", { "justify-end space-x-reverse": props.row.mine }]}>
+      <div class={["message", { "message-mine": props.row.mine }]}>
         <div
-          class={["shrink-0", props.row.mine ? "order-2" : "order-1", { invisible: props.follows }]}
+          class={[
+            "message-avatar",
+            props.row.mine ? "message-second" : "message-first",
+            { "message-follows": props.follows },
+          ]}
         >
           <Avatar
-            class="h-8 w-8"
+            class="avatar-sm"
             src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
           >
             {initial(props.friend)}
           </Avatar>
         </div>
-        <div
-          class={[
-            "flex max-w-md flex-col space-y-2 text-base",
-            props.row.mine ? "order-1" : "order-2",
-          ]}
-        >
+        <div class={["message-body", props.row.mine ? "message-first" : "message-second"]}>
           <span
             class={[
-              "inline-block rounded-lg px-4 py-2 wrap-break-word",
-              props.row.mine ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
+              "message-bubble",
+              props.row.mine ? "message-bubble-mine" : "message-bubble-theirs",
               {
-                "rounded-br-none": props.row.mine && !props.follows,
-                "rounded-bl-none": !props.row.mine && !props.follows,
+                "message-last-mine": props.row.mine && !props.follows,
+                "message-last-theirs": !props.row.mine && !props.follows,
               },
             ]}
           >
-            {props.row.text ?? "..."}{" "}
-            <span class="ml-2 text-xs text-gray-400">{formatTime(props.row.time)}</span>
+            {props.row.text ?? "..."} <span class="message-time">{formatTime(props.row.time)}</span>
           </span>
         </div>
       </div>
@@ -114,7 +112,7 @@ function VirtualRow(props: {
     <div
       ref={element}
       data-index={props.item.index}
-      class={["absolute top-0 left-0 min-h-18.75 w-full", { "opacity-60": props.faded }]}
+      class={["messages-row", { "messages-row-faded": props.faded }]}
       style={{ transform: `translateY(${props.item.start}px)` }}
     >
       {props.children}
@@ -289,7 +287,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     <div
       ref={scroller}
       id="messages"
-      class="scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch flex h-full flex-1 flex-col gap-4 overflow-y-auto p-3 [overflow-anchor:none]"
+      class="messages"
       onScroll={() => {
         atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
         if (scroller.scrollTop < 200) {
@@ -297,10 +295,10 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         }
       }}
     >
-      <div class="relative w-full shrink-0" style={{ height: `${totalSize()}px` }}>
+      <div class="messages-canvas" style={{ height: `${totalSize()}px` }}>
         <Show when={isLoadingMore() && hasMore()}>
-          <div class="absolute inset-x-0 top-0 my-4 flex justify-center">
-            <Loader2 class="h-6 w-6 animate-spin" />
+          <div class="messages-loading">
+            <Loader2 class="icon-spin-lg" />
           </div>
         </Show>
         <For each={virtual().items} keyed={(item) => item.key}>
