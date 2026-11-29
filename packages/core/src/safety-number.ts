@@ -1,4 +1,3 @@
-import { sha512 } from "@noble/hashes/sha2.js";
 import {
   certifyingPasskey,
   deviceKeys,
@@ -6,8 +5,9 @@ import {
   passkeyOf,
   type TrustContext,
   trustStateFor,
-} from "./trust-store";
-import type { PublicDeviceInfo } from "./types";
+} from "@chat/core/trust-store";
+import type { PublicDeviceInfo } from "@chat/core/types";
+import { sha512 } from "@noble/hashes/sha2.js";
 
 const encoder = new TextEncoder();
 

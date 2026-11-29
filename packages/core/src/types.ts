@@ -1,6 +1,6 @@
 /** The API contract shared by the browser client and the server. */
-import type { PasskeyProof } from "./passkey";
-import type { RatchetMessagePayload } from "./wire-format";
+import type { PasskeyProof } from "@chat/core/passkey";
+import type { RatchetMessagePayload } from "@chat/core/wire-format";
 
 export interface PublicDeviceInfo {
   id: number;

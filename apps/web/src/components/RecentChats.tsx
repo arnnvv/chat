@@ -2,9 +2,9 @@ import { chatIdFor, type SafeUser } from "@chat/core/types";
 import { ChevronRight } from "lucide-react";
 import Skeleton from "react-loading-skeleton";
 import { useChat } from "@/chat";
+import { RecentChatPreview } from "@/components/RecentChatPreview";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Link } from "@/lib/navigation";
-import { RecentChatPreview } from "./RecentChatPreview";
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
 export function RecentChatsPage({ user }: { user: SafeUser }) {
   return (

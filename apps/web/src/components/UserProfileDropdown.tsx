@@ -1,17 +1,17 @@
 import type { SafeUser } from "@chat/core/types";
 import { LogOut, Upload } from "lucide-react";
 import { signOutAction, uploadFile } from "@/actions";
+import { FileInput } from "@/components/FileInput";
+import { SignOutFormComponent } from "@/components/SignOutForm";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { FileInput } from "./FileInput";
-import { SignOutFormComponent } from "./SignOutForm";
-import { UploadFormComponent } from "./UploadFormComponent";
-import { Button } from "./ui/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
+import { UploadFormComponent } from "@/components/UploadFormComponent";
 
 export function UserProfileDropdown({ user }: { user: SafeUser }) {
   const text: string = !user.picture ? "Upload Image" : "Change Image";

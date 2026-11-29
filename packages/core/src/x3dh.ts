@@ -7,7 +7,7 @@ import {
   kemDecapsulate,
   kemEncapsulate,
   x25519DH,
-} from "./primitives";
+} from "@chat/core/primitives";
 
 export const X25519_KEY_LENGTH = 32;
 export const ED25519_PUBLIC_KEY_LENGTH = 32;

@@ -3,18 +3,18 @@ import {
   getCryptoDB,
   TRUSTED_DEVICE_STORE_NAME,
   TRUSTED_PASSKEY_STORE_NAME,
-} from "./crypto-store";
-import { decodeBase64, encodeBase64 } from "./encoding";
+} from "@chat/core/crypto-store";
+import { decodeBase64, encodeBase64 } from "@chat/core/encoding";
 import {
   currentRelyingParty,
   deviceChallenge,
   parseCertificate,
   verifyCertificate,
   verifyVouch,
-} from "./passkey";
-import { equal } from "./primitives";
-import { sessionStore } from "./session-store";
-import type { PublicDeviceInfo } from "./types";
+} from "@chat/core/passkey";
+import { equal } from "@chat/core/primitives";
+import { sessionStore } from "@chat/core/session-store";
+import type { PublicDeviceInfo } from "@chat/core/types";
 
 /**
  * Device keys this browser remembers. A contact's keys are trusted on first

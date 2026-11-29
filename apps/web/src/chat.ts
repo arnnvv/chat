@@ -22,8 +22,8 @@ import {
 import Pusher from "pusher-js";
 import { createElement, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { API_ORIGIN, api, transport } from "./api";
-import { CustomToast } from "./components/CustomToast";
+import { API_ORIGIN, api, transport } from "@/api";
+import { CustomToast } from "@/components/CustomToast";
 
 export interface ChatState {
   /** Changes whenever new messages may be readable. 0 until the first sync. */
@@ -228,7 +228,7 @@ export const sync = coalesce(async () => {
 /** Called once this browser is known to hold this account's keys. */
 export function deviceReady() {
   ready = true;
-  sync();
+  void sync();
 }
 
 export type DeviceCheck = "ready" | "setup" | "other-account";
@@ -309,7 +309,7 @@ export function startChat(user: SafeUser) {
   channel.bind("pusher:subscription_succeeded", sync);
   channel.bind("message", (event: { id: number }) => {
     announced.add(event.id);
-    sync();
+    void sync();
   });
   channel.bind(
     "incoming_friend_request",
@@ -322,15 +322,15 @@ export function startChat(user: SafeUser) {
           request.senderImage,
         );
       }
-      refreshFriends();
+      void refreshFriends();
     },
   );
   channel.bind("new_friend", refreshFriends);
 
   const wake = () => {
     if (document.visibilityState === "visible") {
-      sync();
-      refreshFriends();
+      void sync();
+      void refreshFriends();
     }
   };
   window.addEventListener("online", wake);
@@ -338,7 +338,7 @@ export function startChat(user: SafeUser) {
   document.addEventListener("visibilitychange", wake);
   // In case realtime is blocked or down.
   const timer = setInterval(wake, 60_000);
-  refreshFriends();
+  void refreshFriends();
 
   return () => {
     ready = false;

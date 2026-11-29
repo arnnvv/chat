@@ -53,7 +53,7 @@ export const RecentChatPreview = ({
       }
     };
 
-    decryptPreview();
+    void decryptPreview();
 
     return () => {
       cancelled = true;

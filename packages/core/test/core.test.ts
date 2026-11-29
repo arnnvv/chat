@@ -1,13 +1,13 @@
 import "fake-indexeddb/auto";
-import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { encodeBase64 } from "../src/encoding";
-import { messageDigest, openEnvelope, sealEnvelope } from "../src/envelope";
+import { encodeBase64 } from "@chat/core/encoding";
+import { messageDigest, openEnvelope, sealEnvelope } from "@chat/core/envelope";
 import {
   generateEd25519KeyPair,
   generateX25519KeyPair,
-} from "../src/primitives";
-import type { PublicDeviceInfo } from "../src/types";
+} from "@chat/core/primitives";
+import type { PublicDeviceInfo } from "@chat/core/types";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const device = (id: number, userId: number): PublicDeviceInfo => ({
   id,
@@ -19,11 +19,11 @@ const device = (id: number, userId: number): PublicDeviceInfo => ({
 
 async function load() {
   return {
-    ratchet: await import("../src/double-ratchet"),
-    trust: await import("../src/trust-store"),
-    safety: await import("../src/safety-number"),
-    sessions: (await import("../src/session-store")).sessionStore,
-    passkey: await import("../src/passkey"),
+    ratchet: await import("@chat/core/double-ratchet"),
+    trust: await import("@chat/core/trust-store"),
+    safety: await import("@chat/core/safety-number"),
+    sessions: (await import("@chat/core/session-store")).sessionStore,
+    passkey: await import("@chat/core/passkey"),
   };
 }
 
@@ -99,8 +99,8 @@ describe("trust", () => {
   it("takes a later passkey only from a device it already trusts", async () => {
     const { trust, passkey } = await load();
     const { p256 } = await import("@noble/curves/nist.js");
-    const { concat } = await import("../src/primitives");
-    const { decodeBase64 } = await import("../src/encoding");
+    const { concat } = await import("@chat/core/primitives");
+    const { decodeBase64 } = await import("@chat/core/encoding");
     const prefix = decodeBase64("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgA=");
     const spki = () =>
       encodeBase64(
@@ -208,7 +208,7 @@ describe("local history", () => {
 
   it("keeps history from before the upgrade, then binds it", async () => {
     const { sessions } = await load();
-    const { getCryptoDB } = await import("../src/crypto-store");
+    const { getCryptoDB } = await import("@chat/core/crypto-store");
     const db = await getCryptoDB();
     const tx = db.transaction("message-cache", "readwrite");
     tx.objectStore("message-cache").put({

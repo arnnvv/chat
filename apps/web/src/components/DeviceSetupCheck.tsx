@@ -1,10 +1,10 @@
 import type { SafeUser } from "@chat/core/types";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { checkDevice, deviceReady } from "@/chat";
+import { OtherAccount } from "@/components/OtherAccount";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useRouter } from "@/lib/navigation";
-import { OtherAccount } from "./OtherAccount";
-import { Button } from "./ui/button";
-import { Spinner } from "./ui/spinner";
 
 export function DeviceSetupCheck({
   user,
@@ -35,7 +35,7 @@ export function DeviceSetupCheck({
     }
   }, [router, user]);
   useEffect(() => {
-    check();
+    void check();
   }, [check]);
 
   switch (state) {

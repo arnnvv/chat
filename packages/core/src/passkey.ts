@@ -1,11 +1,16 @@
-import { p256 } from "@noble/curves/nist.js";
-import { sha256 } from "@noble/hashes/sha2.js";
 import {
   decodeBase64,
   decodeBase64urlIgnorePadding,
   encodeBase64,
-} from "./encoding";
-import { concat, ed25519Sign, ed25519Verify, equal } from "./primitives";
+} from "@chat/core/encoding";
+import {
+  concat,
+  ed25519Sign,
+  ed25519Verify,
+  equal,
+} from "@chat/core/primitives";
+import { p256 } from "@noble/curves/nist.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 /**
  * A passkey assertion over one device's identity keys. Anyone holding the

@@ -7,8 +7,8 @@ import {
   useTransition,
 } from "react";
 import { toast } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 import { type ActionResult, isFormControl } from "@/lib/formComtrol";
-import { Spinner } from "./ui/spinner";
 
 export const FormComponent = ({
   children,
@@ -70,7 +70,7 @@ export const FormComponent = ({
       onSubmit={(e) => {
         e.preventDefault();
         const formData = new FormData(e.currentTarget);
-        handleSubmit(formData);
+        void handleSubmit(formData);
       }}
     >
       {disabledChildren}

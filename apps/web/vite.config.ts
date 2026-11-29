@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   envDir: "../..",
-  resolve: { alias: { "@": `${import.meta.dirname}/src` } },
+  resolve: { tsconfigPaths: true },
   plugins: [react(), tailwindcss()],
   server: { port: 5173, strictPort: true },
   build: {

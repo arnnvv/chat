@@ -9,30 +9,30 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { hasResetFor } from "./actions";
-import { clearUnseen } from "./chat";
-import { LoginFormSkeleton } from "./components/auth/LoginFormSkeleton";
-import { SignupFormSkeleton } from "./components/auth/SignupFormSkeleton";
-import { Navbar } from "./components/Navbar";
-import { RecentChatsPage } from "./components/RecentChats";
-import { Button } from "./components/ui/button";
-import { Toaster } from "./components/ui/sonner";
-import { Spinner } from "./components/ui/spinner";
-import { AddFriendPage } from "./routes/add";
-import { ChatPage } from "./routes/chat";
-import { DashboardLayout } from "./routes/dashboard-layout";
-import { EmailVerificationPage } from "./routes/email-verification";
-import { ForgotPasswordPage } from "./routes/forgot-password";
-import { ForgotOTPPage } from "./routes/forgot2";
-import { GetUsernamePage } from "./routes/get-username";
-import { LoginPage } from "./routes/login";
-import { NewPasswordPage } from "./routes/new-password";
-import { NotFound } from "./routes/not-found";
-import { RequestsPage } from "./routes/requests";
-import { SetupDevicePage } from "./routes/setup-device";
-import { SignupPage } from "./routes/signup";
-import { currentUser, useUser } from "./session";
-import "./styles.css";
+import { hasResetFor } from "@/actions";
+import { clearUnseen } from "@/chat";
+import { LoginFormSkeleton } from "@/components/auth/LoginFormSkeleton";
+import { SignupFormSkeleton } from "@/components/auth/SignupFormSkeleton";
+import { Navbar } from "@/components/Navbar";
+import { RecentChatsPage } from "@/components/RecentChats";
+import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
+import { Spinner } from "@/components/ui/spinner";
+import { AddFriendPage } from "@/routes/add";
+import { ChatPage } from "@/routes/chat";
+import { DashboardLayout } from "@/routes/dashboard-layout";
+import { EmailVerificationPage } from "@/routes/email-verification";
+import { ForgotPasswordPage } from "@/routes/forgot-password";
+import { ForgotOTPPage } from "@/routes/forgot2";
+import { GetUsernamePage } from "@/routes/get-username";
+import { LoginPage } from "@/routes/login";
+import { NewPasswordPage } from "@/routes/new-password";
+import { NotFound } from "@/routes/not-found";
+import { RequestsPage } from "@/routes/requests";
+import { SetupDevicePage } from "@/routes/setup-device";
+import { SignupPage } from "@/routes/signup";
+import { currentUser, useUser } from "@/session";
+import "@/styles.css";
 
 // These guards only decide what to show. The API checks every request itself.
 
@@ -233,7 +233,7 @@ const router = createRouter({
       <Button
         onClick={() => {
           reset();
-          router.invalidate();
+          void router.invalidate();
         }}
       >
         Try again

@@ -1,5 +1,5 @@
 import type { SafeUser } from "@chat/core/types";
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export function UserProfileSection({ user }: { user: SafeUser }) {
   return (

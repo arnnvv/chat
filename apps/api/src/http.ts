@@ -3,8 +3,8 @@ import { eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
-import type { Services } from "./context";
-import { rateLimits, sessions, type User, users } from "./db/schema";
+import type { Services } from "@/context";
+import { rateLimits, sessions, type User, users } from "@/db/schema";
 
 export type Env = { Variables: { services: Services; user: User } };
 export type Ctx = Context<Env>;

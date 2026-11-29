@@ -1,5 +1,8 @@
-import type { EncryptedEnvelope, MessageHeader } from "./double-ratchet";
-import { decodeBase64, encodeBase64 } from "./encoding";
+import type {
+  EncryptedEnvelope,
+  MessageHeader,
+} from "@chat/core/double-ratchet";
+import { decodeBase64, encodeBase64 } from "@chat/core/encoding";
 
 const X25519_KEY_LENGTH = 32;
 const NONCE_LENGTH = 12;

@@ -1,11 +1,14 @@
-import { api } from "./api";
-import { refreshFriends } from "./chat";
-import type { ActionResult } from "./lib/formComtrol";
-import { forgetUser } from "./session";
+import { api } from "@/api";
+import { refreshFriends } from "@/chat";
+import type { ActionResult } from "@/lib/formComtrol";
+import { forgetUser } from "@/session";
 
 // These tell the forms what happened. The API makes every decision itself.
 
-const text = (form: FormData, name: string) => String(form.get(name) ?? "");
+const text = (form: FormData, name: string) => {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+};
 
 async function attempt(
   task: () => Promise<{ message: string }>,

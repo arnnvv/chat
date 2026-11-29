@@ -1,7 +1,7 @@
 import { sessionStore } from "@chat/core/session-store";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "./ui/button";
+import { Button } from "@/components/ui/button";
 
 /** Shown instead of letting one account use another account's keys. */
 export function OtherAccount({ onDone }: { onDone: () => void }) {

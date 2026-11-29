@@ -1,6 +1,6 @@
+import { encodeBase64 } from "@chat/core/encoding";
+import { concat } from "@chat/core/primitives";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { encodeBase64 } from "./encoding";
-import { concat } from "./primitives";
 
 /**
  * What is actually encrypted. The server chooses a message's id, time, sender

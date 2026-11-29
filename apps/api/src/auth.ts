@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { encodeBase32UpperCaseNoPadding } from "@chat/core/encoding";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import type { Services } from "./context";
+import type { Services } from "@/context";
 import {
   devices,
   emailVerificationRequests,
@@ -10,7 +10,7 @@ import {
   sessions,
   type User,
   users,
-} from "./db/schema";
+} from "@/db/schema";
 import {
   body,
   clientIp,
@@ -24,8 +24,8 @@ import {
   sha256Hex,
   startSession,
   text,
-} from "./http";
-import { hashPassword, verifyNothing, verifyPassword } from "./password";
+} from "@/http";
+import { hashPassword, verifyNothing, verifyPassword } from "@/password";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -302,8 +302,14 @@ auth.post("/auth/password/reset", async (c) => {
 });
 
 auth.get("/me", requireUser, (c) => {
-  const { id, username, email, verified, picture } = c.get("user");
-  return c.json({ id, username, email, verified, picture });
+  const user = c.get("user");
+  return c.json({
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    verified: user.verified,
+    picture: user.picture,
+  });
 });
 
 auth.post("/me/username", requireUser, async (c) => {

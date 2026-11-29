@@ -5,9 +5,9 @@ import {
 } from "@chat/core/wire-format";
 import { and, asc, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
-import { devices, messages } from "./db/schema";
-import { areFriends, notify, toMessage } from "./friends";
-import { body, type Env, fail, id, limit, requireVerified } from "./http";
+import { devices, messages } from "@/db/schema";
+import { areFriends, notify, toMessage } from "@/friends";
+import { body, type Env, fail, id, limit, requireVerified } from "@/http";
 
 const PAGE = 50;
 const SYNC_PAGE = 100;

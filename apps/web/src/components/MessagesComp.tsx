@@ -187,7 +187,7 @@ export const MessagesComp = ({
     void trustVersion;
     // Wait for the first sync, which decrypts everything in order.
     if (revision === 0) {
-      return;
+      return undefined;
     }
     let cancelled = false;
 
@@ -199,6 +199,7 @@ export const MessagesComp = ({
         const firstPageHasMore = page.hasMore;
         const fetched = [...page.messages];
         // Catch up without leaving a hole, however long we were away.
+        // oxlint-disable-next-line no-unmodified-loop-condition
         while (!isFirst && page.hasMore && page.messages[0].id > newest) {
           page = await api.messages(chatPartner.id, page.messages[0].id);
           fetched.unshift(...page.messages);
@@ -228,7 +229,7 @@ export const MessagesComp = ({
       }
     };
 
-    load();
+    void load();
     return () => {
       cancelled = true;
     };
@@ -263,16 +264,14 @@ export const MessagesComp = ({
     ...items,
     ...pending
       .filter(({ id }) => !sentKeys.has(id))
-      .map(
-        (record): Shown => ({
-          key: record.id,
-          message: null,
-          mine: true,
-          text: record.plaintext,
-          time: record.createdAt,
-          failed: false,
-        }),
-      ),
+      .map((record): Shown => ({
+        key: record.id,
+        message: null,
+        mine: true,
+        text: record.plaintext,
+        time: record.createdAt,
+        failed: false,
+      })),
   ];
 
   const virtualizer = useVirtualizer({
@@ -310,7 +309,7 @@ export const MessagesComp = ({
         atBottom.current =
           element.scrollHeight - element.scrollTop - element.clientHeight < 40;
         if (element.scrollTop < 200) {
-          fetchPrevious();
+          void fetchPrevious();
         }
       }}
     >

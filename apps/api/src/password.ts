@@ -4,10 +4,8 @@ const DEFAULTS = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 };
 
 function derive(password: string, nonce: Buffer, options: typeof DEFAULTS) {
   return new Promise<Buffer>((resolve, reject) =>
-    argon2(
-      "argon2id",
-      { message: password, nonce, ...options },
-      (error, key) => (error ? reject(error) : resolve(key)),
+    argon2("argon2id", { message: password, nonce, ...options }, (error, key) =>
+      error ? reject(error) : resolve(key),
     ),
   );
 }

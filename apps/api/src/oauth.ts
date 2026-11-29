@@ -2,9 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { Services } from "./context";
-import { devices, sessions, type User, users } from "./db/schema";
-import { validateIdToken } from "./google-id-token";
+import type { Services } from "@/context";
+import { devices, sessions, type User, users } from "@/db/schema";
+import { validateIdToken } from "@/google-id-token";
 import {
   type Ctx,
   clientIp,
@@ -14,7 +14,7 @@ import {
   limit,
   randomToken,
   startSession,
-} from "./http";
+} from "@/http";
 
 interface Profile {
   id: string;

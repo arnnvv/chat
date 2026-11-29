@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
-import { upsertOAuthUser } from "../src/oauth";
-import { hashPassword, verifyPassword } from "../src/password";
-import { createServer } from "./harness";
+import { upsertOAuthUser } from "@/oauth";
+import { hashPassword, verifyPassword } from "@/password";
+import { createServer } from "@/test/harness";
 
 let s: Awaited<ReturnType<typeof createServer>>;
 beforeEach(async () => {

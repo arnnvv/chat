@@ -1,25 +1,25 @@
-import { cryptoStore } from "./crypto-store";
+import { cryptoStore } from "@chat/core/crypto-store";
 import {
   initRatchetAsInitiator,
   initRatchetAsResponder,
   type RatchetSession,
   ratchetDecrypt,
   ratchetEncrypt,
-} from "./double-ratchet";
-import { decodeBase64, encodeBase64 } from "./encoding";
-import { messageDigest, openEnvelope, sealEnvelope } from "./envelope";
+} from "@chat/core/double-ratchet";
+import { decodeBase64, encodeBase64 } from "@chat/core/encoding";
+import { messageDigest, openEnvelope, sealEnvelope } from "@chat/core/envelope";
 import {
   ed25519Sign,
   equal,
   generateKemKeyPair,
   generateX25519KeyPair,
   type KeyPair,
-} from "./primitives";
+} from "@chat/core/primitives";
 import {
   type DeviceSessions,
   type OutboxRecord,
   sessionStore,
-} from "./session-store";
+} from "@chat/core/session-store";
 import {
   deviceKeys,
   isUsable,
@@ -27,14 +27,14 @@ import {
   type TrustedDevice,
   trustStateFor,
   trustStore,
-} from "./trust-store";
+} from "@chat/core/trust-store";
 import {
   ApiError,
   type ChatTransport,
   type DeviceStateResponse,
   type Message,
   type PublicDeviceInfo,
-} from "./types";
+} from "@chat/core/types";
 import {
   envelopeToTransport,
   isRatchetMessagePayload,
@@ -43,14 +43,14 @@ import {
   type RatchetRecipientPayload,
   transportToEnvelope,
   type X3DHTransportData,
-} from "./wire-format";
+} from "@chat/core/wire-format";
 import {
   buildAssociatedData,
   initiateX3DH,
   respondX3DH,
   signedPreKeySignatureMessage,
   verifySignedPreKey,
-} from "./x3dh";
+} from "@chat/core/x3dh";
 
 const OPK_REFILL_THRESHOLD = 5;
 const OPK_BATCH_SIZE = 20;

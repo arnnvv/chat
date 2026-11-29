@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createServer } from "./harness";
+import { createServer } from "@/test/harness";
 
 let s: Awaited<ReturnType<typeof createServer>>;
 type Member = Awaited<ReturnType<typeof s.member>>;
@@ -17,9 +17,8 @@ async function client(member: Member) {
   const engine = await import("@chat/core/engine");
   const { sessionStore } = await import("@chat/core/session-store");
   const { cryptoStore, getCryptoDB } = await import("@chat/core/crypto-store");
-  const { trustStore, loadTrustContext } = await import(
-    "@chat/core/trust-store"
-  );
+  const { trustStore, loadTrustContext } =
+    await import("@chat/core/trust-store");
   const { ApiError } = await import("@chat/core/types");
   const P = await import("@chat/core/primitives");
   const { encodeBase64 } = await import("@chat/core/encoding");
@@ -187,7 +186,7 @@ it("reads 300 messages that piled up, in order", async () => {
     await A.queue(b, `m${i}`);
   }
   // Past the send limit, so let the window roll over as it would in time.
-  for (let sent = 0; sent < 300; ) {
+  for (let sent = 0; sent < 300;) {
     await s.pg.query("DELETE FROM chat_rate_limits");
     sent += (await A.flush()).sent.length;
   }

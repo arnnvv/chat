@@ -1,6 +1,6 @@
 import { useChat } from "@/chat";
 import { FriendRequests } from "@/components/FriendRequests";
-import { PageLoading } from "./page-loading";
+import { PageLoading } from "@/routes/page-loading";
 
 export function RequestsPage() {
   const { loaded } = useChat();

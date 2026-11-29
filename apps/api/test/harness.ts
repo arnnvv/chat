@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { createApp } from "../src/app";
-import type { Db, Services } from "../src/context";
-import * as schema from "../src/db/schema";
+import { createApp } from "@/app";
+import type { Services } from "@/context";
+import * as schema from "@/db/schema";
 
 export const APP = "https://app.example.com";
 const API = "https://api.example.com";
@@ -17,7 +17,7 @@ export async function createServer() {
   const mails: { to: string; text: string }[] = [];
   const events: { channel: string; event: string; data: unknown }[] = [];
   const services: Services = {
-    db: drizzle(pg, { schema }) as unknown as Db,
+    db: drizzle(pg, { schema }),
     config: {
       appOrigin: APP,
       apiOrigin: API,
@@ -64,9 +64,10 @@ export async function createServer() {
       return {
         status: response.status,
         headers: response.headers,
-        data: (text.startsWith("{") || text.startsWith("[")
-          ? JSON.parse(text)
-          : text) as any,
+        data:
+          text.startsWith("{") || text.startsWith("[")
+            ? JSON.parse(text)
+            : text,
       };
     };
     return {

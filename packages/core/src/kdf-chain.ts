@@ -1,4 +1,4 @@
-import { hmacSHA256 } from "./primitives";
+import { hmacSHA256 } from "@chat/core/primitives";
 
 const MESSAGE_KEY_CONSTANT = new Uint8Array([0x01]);
 const CHAIN_KEY_CONSTANT = new Uint8Array([0x02]);

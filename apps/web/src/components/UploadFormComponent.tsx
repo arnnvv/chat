@@ -8,9 +8,9 @@ import {
   useTransition,
 } from "react";
 import { toast } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 import { type ActionResult, isFormControl } from "@/lib/formComtrol";
 import { useRouter } from "@/lib/navigation";
-import { Spinner } from "./ui/spinner";
 
 type UploadFormProps = {
   children: ReactNode;
@@ -52,7 +52,7 @@ export const UploadFormComponent = ({ children, action }: UploadFormProps) => {
           });
         }
 
-        router.refresh();
+        void router.refresh();
       } catch {
         toast.error("An unexpected error occurred", {
           id: "error-toast",
@@ -61,7 +61,7 @@ export const UploadFormComponent = ({ children, action }: UploadFormProps) => {
             onClick: () => toast.dismiss("error-toast"),
           },
         });
-        router.refresh();
+        void router.refresh();
       }
     });
   };

@@ -27,6 +27,8 @@ async function request<T>(
         data !== undefined && !isForm
           ? { "Content-Type": "application/json" }
           : undefined,
+      // Callers give no data with GET.
+      // oxlint-disable-next-line unicorn/no-invalid-fetch-options
       body:
         data === undefined ? undefined : isForm ? data : JSON.stringify(data),
       signal: AbortSignal.timeout(30_000),

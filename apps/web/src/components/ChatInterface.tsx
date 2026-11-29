@@ -50,7 +50,7 @@ export function ChatInterface({
   // Pick up devices added since the page loaded.
   useEffect(() => {
     void revision;
-    refreshTrust();
+    void refreshTrust();
     window.addEventListener("focus", refreshTrust);
     return () => window.removeEventListener("focus", refreshTrust);
   }, [refreshTrust, revision]);

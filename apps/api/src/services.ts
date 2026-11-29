@@ -4,9 +4,9 @@ import { drizzle } from "drizzle-orm/neon-serverless";
 import { createTransport } from "nodemailer";
 import Pusher from "pusher";
 import { UTApi } from "uploadthing/server";
-import { env, loadConfig } from "./config";
-import type { Db, Services } from "./context";
-import * as schema from "./db/schema";
+import { env, loadConfig } from "@/config";
+import type { Services } from "@/context";
+import * as schema from "@/db/schema";
 
 export function createServices(): Services {
   const pool = new Pool({ connectionString: env("DATABASE_URL") });
@@ -29,7 +29,7 @@ export function createServices(): Services {
   const uploads = new UTApi({ token: env("UPLOADTHING_TOKEN") });
 
   return {
-    db: drizzle(pool, { schema }) as unknown as Db,
+    db: drizzle(pool, { schema }),
     config: loadConfig(),
     async sendMail(to, subject, text) {
       await mail.sendMail({ from: env("EMAIL"), to, subject, text });

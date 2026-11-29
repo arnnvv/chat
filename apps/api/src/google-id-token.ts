@@ -1,5 +1,5 @@
 import { decodeBase64urlIgnorePadding } from "@chat/core/encoding";
-import { ObjectParser } from "./parser";
+import { ObjectParser } from "@/parser";
 
 interface JwkWithKid extends JsonWebKey {
   kid?: string;
@@ -48,8 +48,10 @@ async function getGoogleJwks(): Promise<Jwks> {
 
     return jwks;
   } catch (e) {
-    console.error(`Error fetching or caching JWKS: ${e}`);
-    throw new Error("Could not retrieve Google's public keys for validation.");
+    console.error("Error fetching or caching JWKS:", e);
+    throw new Error("Could not retrieve Google's public keys for validation.", {
+      cause: e,
+    });
   }
 }
 

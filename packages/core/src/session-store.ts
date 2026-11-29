@@ -9,12 +9,12 @@ import {
   SIGNED_PREKEY_STORE_NAME,
   TRUSTED_DEVICE_STORE_NAME,
   TRUSTED_PASSKEY_STORE_NAME,
-} from "./crypto-store";
-import type { RatchetSession } from "./double-ratchet";
-import { decodeBase64, encodeBase64 } from "./encoding";
-import type { KeyPair } from "./primitives";
-import type { SendMessageInput } from "./types";
-import type { X3DHTransportData } from "./wire-format";
+} from "@chat/core/crypto-store";
+import type { RatchetSession } from "@chat/core/double-ratchet";
+import { decodeBase64, encodeBase64 } from "@chat/core/encoding";
+import type { KeyPair } from "@chat/core/primitives";
+import type { SendMessageInput } from "@chat/core/types";
+import type { X3DHTransportData } from "@chat/core/wire-format";
 
 interface SerializedKeyPair {
   privateKey: string;

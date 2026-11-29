@@ -1,6 +1,6 @@
 import { ApiError, type SafeUser } from "@chat/core/types";
 import { useSyncExternalStore } from "react";
-import { api } from "./api";
+import { api } from "@/api";
 
 let cached: Promise<SafeUser | null> | null = null;
 let shown: SafeUser | null = null;

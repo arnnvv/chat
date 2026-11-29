@@ -1,13 +1,13 @@
 import type { Friend, FriendRequestInfo, Message } from "@chat/core/types";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import type { Services } from "./context";
+import type { Services } from "@/context";
 import {
   friendRequests,
   type Message as MessageRow,
   messages,
   users,
-} from "./db/schema";
+} from "@/db/schema";
 import {
   body,
   type Env,
@@ -16,7 +16,7 @@ import {
   id,
   limit,
   requireVerified,
-} from "./http";
+} from "@/http";
 
 /** Fire and forget would be cut off when the function returns. */
 export async function notify(

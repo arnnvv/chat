@@ -255,8 +255,8 @@ function decodeBase64_internal(
       }
     }
     const byteLength = Math.floor(bitsRead / 8);
-    for (let i = 0; i < byteLength; i++) {
-      result[totalBytes] = (chunk >> (16 - i * 8)) & 0xff;
+    for (let j = 0; j < byteLength; j++) {
+      result[totalBytes] = (chunk >> (16 - j * 8)) & 0xff;
       totalBytes++;
     }
   }

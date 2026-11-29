@@ -15,7 +15,7 @@ import type { PublicDeviceInfo, SafeUser } from "@chat/core/types";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "./ui/button";
+import { Button } from "@/components/ui/button";
 
 interface DeviceVerificationModalProps {
   sessionUser: SafeUser;

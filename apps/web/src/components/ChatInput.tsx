@@ -53,7 +53,7 @@ export const ChatInput = ({
     try {
       await turn;
       // Stored on this device now. Sending it goes on in the background.
-      sync().then(onSent);
+      void sync().then(onSent);
     } catch (e) {
       const errorMessage =
         e instanceof Error ? e.message : "An unknown error occurred.";
@@ -81,7 +81,7 @@ export const ChatInput = ({
               !e.nativeEvent.isComposing
             ) {
               e.preventDefault();
-              sendMessage();
+              void sendMessage();
             }
           }}
           rows={1}

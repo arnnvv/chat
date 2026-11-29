@@ -1,7 +1,7 @@
 import { chatIdFor } from "@chat/core/types";
 import { useChat } from "@/chat";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Link } from "@/lib/navigation";
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
 export const SidebarChatList = ({ sessionId }: { sessionId: number }) => {
   const { friends, unseen } = useChat();

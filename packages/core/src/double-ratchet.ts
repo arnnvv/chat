@@ -1,4 +1,4 @@
-import { advanceChainKey } from "./kdf-chain";
+import { advanceChainKey } from "@chat/core/kdf-chain";
 import {
   aeadDecrypt,
   aeadEncrypt,
@@ -9,8 +9,8 @@ import {
   type KeyPair,
   wipe,
   x25519DH,
-} from "./primitives";
-import type { X3DHTransportData } from "./wire-format";
+} from "@chat/core/primitives";
+import type { X3DHTransportData } from "@chat/core/wire-format";
 
 const ROOT_KEY_LENGTH = 32;
 const CHAIN_KEY_LENGTH = 32;

@@ -16,15 +16,15 @@ import type {
 import { verifySignedPreKey } from "@chat/core/x3dh";
 import { and, count, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import type { Services } from "./context";
+import type { Services } from "@/context";
 import {
   type Device,
   devices,
   oneTimePreKeys,
   signedPreKeys,
-} from "./db/schema";
-import { areFriends } from "./friends";
-import { body, type Env, fail, id, limit, requireVerified } from "./http";
+} from "@/db/schema";
+import { areFriends } from "@/friends";
+import { body, type Env, fail, id, limit, requireVerified } from "@/http";
 
 const MAX_KEYS_PER_UPLOAD = 100;
 

@@ -2,13 +2,13 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
-import { auth } from "./auth";
-import type { Services } from "./context";
-import { friends } from "./friends";
-import { type Env, fail, requireVerified } from "./http";
-import { keys } from "./keys";
-import { messageRoutes } from "./messages";
-import { oauth } from "./oauth";
+import { auth } from "@/auth";
+import type { Services } from "@/context";
+import { friends } from "@/friends";
+import { type Env, fail, requireVerified } from "@/http";
+import { keys } from "@/keys";
+import { messageRoutes } from "@/messages";
+import { oauth } from "@/oauth";
 
 export function createApp(services: Services) {
   const { appOrigin, secure } = services.config;
