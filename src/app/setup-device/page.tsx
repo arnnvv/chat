@@ -81,22 +81,40 @@ export default function SetupDevicePage() {
   const [deviceName, setDeviceName] = useState("");
   const [isPending, startTransition] = useTransition();
 
+  // null while we're still finding out.
+  const [hasPasskeys, setHasPasskeys] = useState<boolean | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   // Everything a passkey prompt needs is loaded up front, so the prompt can
   // open straight from the click.
   const [prepared, setPrepared] = useState<PreparedPasskeySetup | null>(null);
   const [created, setCreated] = useState<CreatedPasskey | null>(null);
 
   useEffect(() => {
-    if (!passkeysAvailable()) {
-      return;
-    }
     let cancelled = false;
 
     const prepare = async () => {
+      // Browser support isn't enough: the device needs something to hold the
+      // passkey, such as Touch ID or Windows Hello.
+      const available =
+        passkeysAvailable() &&
+        (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(
+          () => false,
+        ));
+      if (cancelled) {
+        return;
+      }
+      setHasPasskeys(available);
+      if (!available) {
+        return;
+      }
+
       const [account, existing] = await Promise.all([
         getPasskeySetupAction(),
         sessionStore.getIdentityKeys(),
       ]);
+      if (!cancelled && !account) {
+        setLoadFailed(true);
+      }
       if (!cancelled && account) {
         setPrepared({
           account,
@@ -106,7 +124,11 @@ export default function SetupDevicePage() {
       }
     };
 
-    prepare().catch(() => undefined);
+    prepare().catch(() => {
+      if (!cancelled) {
+        setLoadFailed(true);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -252,45 +274,51 @@ export default function SetupDevicePage() {
               messaging.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            {prepared && (
-              <div className="mb-4 space-y-2">
-                <Button
-                  type="button"
-                  className="w-full"
-                  isLoading={isPending}
-                  onClick={handlePasskey}
-                >
-                  {created
-                    ? "Confirm passkey to finish"
-                    : needsNewPasskey
-                      ? "Create a passkey"
-                      : "Set up with your passkey"}
-                </Button>
-                <p className="text-xs text-gray-500">
-                  Recommended: contacts can tell this device is really yours. Or
-                  type a name below to continue without one.
+          {hasPasskeys === true && (
+            <CardContent className="space-y-2">
+              <Button
+                type="button"
+                className="w-full"
+                isLoading={isPending || (!prepared && !loadFailed)}
+                disabled={!prepared}
+                onClick={handlePasskey}
+              >
+                {created
+                  ? "Confirm passkey to finish"
+                  : needsNewPasskey
+                    ? "Create a passkey"
+                    : "Set up with your passkey"}
+              </Button>
+              {loadFailed && (
+                <p className="text-sm text-red-600" role="alert">
+                  Couldn't load your account. Reload the page to retry.
                 </p>
-              </div>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="device-name">Device Name</Label>
-              <Input
-                id="device-name"
-                name="device-name"
-                placeholder="e.g., My MacBook Pro, Personal Phone"
-                value={deviceName}
-                onChange={(e) => setDeviceName(e.target.value)}
-                required
-                disabled={isPending}
-              />
-            </div>
-          </CardContent>
-          <CardFooter>
-            <Button type="submit" className="w-full" isLoading={isPending}>
-              {isPending ? "Securing..." : "Save and Continue"}
-            </Button>
-          </CardFooter>
+              )}
+            </CardContent>
+          )}
+          {hasPasskeys === false && (
+            <>
+              <CardContent>
+                <div className="space-y-2">
+                  <Label htmlFor="device-name">Device Name</Label>
+                  <Input
+                    id="device-name"
+                    name="device-name"
+                    placeholder="e.g., My MacBook Pro, Personal Phone"
+                    value={deviceName}
+                    onChange={(e) => setDeviceName(e.target.value)}
+                    required
+                    disabled={isPending}
+                  />
+                </div>
+              </CardContent>
+              <CardFooter>
+                <Button type="submit" className="w-full" isLoading={isPending}>
+                  {isPending ? "Securing..." : "Save and Continue"}
+                </Button>
+              </CardFooter>
+            </>
+          )}
         </form>
       </Card>
     </div>
