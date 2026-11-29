@@ -143,7 +143,7 @@ export function takeReturned(contactId: number) {
 function coalesce(task: () => Promise<void>) {
   let running: Promise<void> | null = null;
   let again = false;
-  const run = (): Promise<void> => {
+  const run = () => {
     if (running) {
       again = true;
       return running;

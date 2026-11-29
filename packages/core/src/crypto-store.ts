@@ -14,7 +14,7 @@ export const TRUSTED_PASSKEY_STORE_NAME = "trusted-passkeys";
 
 let db: IDBDatabase | null = null;
 
-const upgradeCryptoDB = (dbInstance: IDBDatabase): void => {
+const upgradeCryptoDB = (dbInstance: IDBDatabase) => {
   if (!dbInstance.objectStoreNames.contains(CONFIG_STORE_NAME)) {
     dbInstance.createObjectStore(CONFIG_STORE_NAME);
   }
@@ -120,7 +120,7 @@ export const performTransaction = async <T>(
 };
 
 export const cryptoStore = {
-  saveDeviceId: async (deviceId: string): Promise<void> => {
+  saveDeviceId: async (deviceId: string) => {
     await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) =>
       store.put(deviceId, "deviceId"),
     );
@@ -133,7 +133,7 @@ export const cryptoStore = {
   },
 
   /** Whose keys these are, so another account can't end up using them. */
-  saveOwner: async (userId: number): Promise<void> => {
+  saveOwner: async (userId: number) => {
     await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) => store.put(userId, "owner"));
   },
 
@@ -144,7 +144,7 @@ export const cryptoStore = {
     return typeof value === "number" ? value : null;
   },
 
-  saveSyncCursor: async (messageId: number): Promise<void> => {
+  saveSyncCursor: async (messageId: number) => {
     await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) =>
       store.put(messageId, "syncCursor"),
     );

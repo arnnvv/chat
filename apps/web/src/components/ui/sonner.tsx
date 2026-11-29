@@ -1,9 +1,9 @@
-import type { ComponentProps, JSX } from "react";
+import type { ComponentProps } from "react";
 import { Toaster as Sonner } from "sonner";
 
 type ToasterProps = ComponentProps<typeof Sonner>;
 
-export const Toaster = ({ ...props }: ToasterProps): JSX.Element => {
+export const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="system"

@@ -124,7 +124,7 @@ function isUniqueViolation(error: unknown): boolean {
   return code === "23505" || (cause !== undefined && isUniqueViolation(cause));
 }
 
-const byIp = async (c: Context<Env>, action: string, max: number): Promise<void> =>
+const byIp = async (c: Context<Env>, action: string, max: number) =>
   limit(c.get("services"), `${action}:${clientIp(c)}`, max, 600);
 
 export const auth = new Hono<Env>();

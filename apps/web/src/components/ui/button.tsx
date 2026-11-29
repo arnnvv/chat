@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2 } from "lucide-react";
-import { type ButtonHTMLAttributes, type ForwardedRef, forwardRef, type JSX } from "react";
+import { type ButtonHTMLAttributes, type ForwardedRef, forwardRef } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -39,7 +39,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
     { className, variant, size, isLoading, children, ...props }: ButtonProps,
     ref: ForwardedRef<HTMLButtonElement>,
-  ): JSX.Element => {
+  ) => {
     return (
       <button
         disabled={isLoading}

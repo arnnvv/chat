@@ -31,7 +31,7 @@ export async function body(c: Ctx): Promise<Record<string, unknown>> {
     : fail(400, "Invalid request.");
 }
 
-export function text(value: unknown, label: string, max = 255): string {
+export function text(value: unknown, label: string, max = 255) {
   return typeof value === "string" && value.length > 0 && value.length <= max
     ? value
     : fail(400, `${label} is required`);
@@ -42,7 +42,7 @@ export function email(value: unknown) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : fail(400, "Invalid email");
 }
 
-export function id(value: unknown): number {
+export function id(value: unknown) {
   const parsed = typeof value === "string" ? Number(value) : value;
   return typeof parsed === "number" &&
     Number.isInteger(parsed) &&

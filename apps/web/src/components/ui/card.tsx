@@ -1,13 +1,9 @@
-import type { JSX } from "react";
 import { type ForwardedRef, forwardRef, type HTMLAttributes } from "react";
 
 import { cn } from "@/lib/utils";
 
 const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  (
-    { className, ...props }: HTMLAttributes<HTMLDivElement>,
-    ref: ForwardedRef<HTMLDivElement>,
-  ): JSX.Element => (
+  ({ className, ...props }: HTMLAttributes<HTMLDivElement>, ref: ForwardedRef<HTMLDivElement>) => (
     <div
       ref={ref}
       className={cn("rounded-lg border bg-card text-card-foreground shadow-sm", className)}
@@ -18,10 +14,7 @@ const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
 Card.displayName = "Card";
 
 const CardHeader = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  (
-    { className, ...props }: HTMLAttributes<HTMLDivElement>,
-    ref: ForwardedRef<HTMLDivElement>,
-  ): JSX.Element => (
+  ({ className, ...props }: HTMLAttributes<HTMLDivElement>, ref: ForwardedRef<HTMLDivElement>) => (
     <div ref={ref} className={cn("flex flex-col space-y-1.5 p-6", className)} {...props} />
   ),
 );
@@ -31,7 +24,7 @@ const CardTitle = forwardRef<HTMLParagraphElement, HTMLAttributes<HTMLHeadingEle
   (
     { className, ...props }: HTMLAttributes<HTMLHeadingElement>,
     ref: ForwardedRef<HTMLParagraphElement>,
-  ): JSX.Element => (
+  ) => (
     <h3
       ref={ref}
       className={cn("text-2xl leading-none font-semibold tracking-tight", className)}
@@ -45,25 +38,19 @@ const CardDescription = forwardRef<HTMLParagraphElement, HTMLAttributes<HTMLPara
   (
     { className, ...props }: HTMLAttributes<HTMLParagraphElement>,
     ref: ForwardedRef<HTMLParagraphElement>,
-  ): JSX.Element => (
-    <p ref={ref} className={cn("text-sm text-muted-foreground", className)} {...props} />
-  ),
+  ) => <p ref={ref} className={cn("text-sm text-muted-foreground", className)} {...props} />,
 );
 CardDescription.displayName = "CardDescription";
 
 const CardContent = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  (
-    { className, ...props }: HTMLAttributes<HTMLDivElement>,
-    ref: ForwardedRef<HTMLDivElement>,
-  ): JSX.Element => <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />,
+  ({ className, ...props }: HTMLAttributes<HTMLDivElement>, ref: ForwardedRef<HTMLDivElement>) => (
+    <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
+  ),
 );
 CardContent.displayName = "CardContent";
 
 const CardFooter = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  (
-    { className, ...props }: HTMLAttributes<HTMLDivElement>,
-    ref: ForwardedRef<HTMLDivElement>,
-  ): JSX.Element => (
+  ({ className, ...props }: HTMLAttributes<HTMLDivElement>, ref: ForwardedRef<HTMLDivElement>) => (
     <div ref={ref} className={cn("flex items-center p-6 pt-0", className)} {...props} />
   ),
 );

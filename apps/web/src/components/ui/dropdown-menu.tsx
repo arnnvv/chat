@@ -1,5 +1,5 @@
 import { Content, Item, Portal, Root, Trigger } from "@radix-ui/react-dropdown-menu";
-import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef, type JSX } from "react";
+import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -9,7 +9,7 @@ export const DropdownMenuTrigger = Trigger;
 export const DropdownMenuContent = forwardRef<
   ComponentRef<typeof Content>,
   ComponentPropsWithoutRef<typeof Content>
->(({ className, sideOffset = 4, ...props }, ref): JSX.Element => (
+>(({ className, sideOffset = 4, ...props }, ref) => (
   <Portal>
     <Content
       ref={ref}
@@ -30,7 +30,7 @@ export const DropdownMenuItem = forwardRef<
   ComponentPropsWithoutRef<typeof Item> & {
     inset?: boolean;
   }
->(({ className, inset, ...props }, ref): JSX.Element => (
+>(({ className, inset, ...props }, ref) => (
   <Item
     ref={ref}
     className={cn(

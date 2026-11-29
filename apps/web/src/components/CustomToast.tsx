@@ -61,7 +61,7 @@ export const CustomToast = ({
     <div className="flex-shrink-0 border-l border-gray-200">
       <button
         type="button"
-        onMouseDown={(): string | number => toast.dismiss(t.id)}
+        onMouseDown={() => toast.dismiss(t.id)}
         className="h-full px-4 py-2 text-sm font-medium text-cyan-400 hover:text-cyan-500 focus:ring-2 focus:ring-cyan-400 focus:outline-none"
       >
         Close

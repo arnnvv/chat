@@ -11,7 +11,6 @@ import {
   type ComponentRef,
   type ForwardedRef,
   forwardRef,
-  type JSX,
   type RefAttributes,
 } from "react";
 
@@ -21,7 +20,7 @@ export const Avatar = forwardRef<ComponentRef<typeof Root>, ComponentPropsWithou
   (
     { className, ...props }: Omit<AvatarProps & RefAttributes<HTMLSpanElement>, "ref">,
     ref: ForwardedRef<HTMLSpanElement>,
-  ): JSX.Element => (
+  ) => (
     <Root
       ref={ref}
       className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
@@ -38,7 +37,7 @@ export const AvatarImage = forwardRef<
   (
     { className, ...props }: Omit<AvatarImageProps & RefAttributes<HTMLImageElement>, "ref">,
     ref: ForwardedRef<HTMLImageElement>,
-  ): JSX.Element => (
+  ) => (
     <Image ref={ref} alt="" className={cn("aspect-square h-full w-full", className)} {...props} />
   ),
 );
@@ -51,7 +50,7 @@ export const AvatarFallback = forwardRef<
   (
     { className, ...props }: Omit<AvatarFallbackProps & RefAttributes<HTMLSpanElement>, "ref">,
     ref: ForwardedRef<HTMLSpanElement>,
-  ): JSX.Element => (
+  ) => (
     <Fallback
       ref={ref}
       className={cn(
