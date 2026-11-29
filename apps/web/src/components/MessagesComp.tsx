@@ -56,7 +56,7 @@ function ChatMessage({
             invisible: hasNxtMessage,
           })}
         >
-          <Avatar className="w-8 h-8">
+          <Avatar className="h-8 w-8">
             <AvatarImage src={!isCurrentUser ? chatPartner.picture || "" : sessionImg || ""} />
             <AvatarFallback>
               {chatPartner.username ? chatPartner.username[0] : chatPartner.email[0]}
@@ -65,13 +65,13 @@ function ChatMessage({
         </div>
         <div
           className={cn(
-            "flex flex-col space-y-2 text-base max-w-md",
+            "flex max-w-md flex-col space-y-2 text-base",
             isCurrentUser ? "order-1" : "order-2",
           )}
         >
           <span
             className={cn(
-              "px-4 py-2 rounded-lg inline-block break-words",
+              "inline-block rounded-lg px-4 py-2 break-words",
               isCurrentUser ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
               isCurrentUser && !hasNxtMessage && "rounded-br-none",
               !isCurrentUser && !hasNxtMessage && "rounded-bl-none",
@@ -273,7 +273,7 @@ export const MessagesComp = ({
     <div
       ref={parentRef}
       id="messages"
-      className="flex h-full flex-1 flex-col gap-4 p-3 overflow-y-auto scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch [overflow-anchor:none]"
+      className="scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch flex h-full flex-1 flex-col gap-4 overflow-y-auto p-3 [overflow-anchor:none]"
       onScroll={({ currentTarget: element }) => {
         atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
         if (element.scrollTop < 200) {
@@ -283,8 +283,8 @@ export const MessagesComp = ({
     >
       <div className="relative w-full shrink-0" style={{ height: `${totalSize}px` }}>
         {isLoadingMore && hasMore && (
-          <div className="absolute inset-x-0 top-0 flex justify-center my-4">
-            <Loader2 className="w-6 h-6 animate-spin" />
+          <div className="absolute inset-x-0 top-0 my-4 flex justify-center">
+            <Loader2 className="h-6 w-6 animate-spin" />
           </div>
         )}
         {virtualizer.getVirtualItems().map((virtualRow) => {
@@ -295,7 +295,7 @@ export const MessagesComp = ({
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
               className={cn(
-                "absolute top-0 left-0 w-full min-h-[75px]",
+                "absolute top-0 left-0 min-h-[75px] w-full",
                 !row.message && "opacity-60",
               )}
               style={{ transform: `translateY(${virtualRow.start}px)` }}

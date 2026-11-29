@@ -4,7 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export function UserProfileSection({ user }: { user: SafeUser }) {
   return (
-    <div className="flex flex-1 items-center gap-x-4 px-6 py-3 text-sm font-semibold leading-6 text-gray-900">
+    <div className="flex flex-1 items-center gap-x-4 px-6 py-3 text-sm leading-6 font-semibold text-gray-900">
       <div className="relative h-8 w-8 bg-gray-50">
         <Avatar>
           <AvatarImage src={user.picture || ""} alt="@shadcn" />

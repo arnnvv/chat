@@ -7,7 +7,7 @@ export function RequestsPage() {
   if (!loaded) return <PageLoading />;
   return (
     <main className="pt-8">
-      <h1 className="font-bold text-5xl mb-8">Add a friend</h1>
+      <h1 className="mb-8 text-5xl font-bold">Add a friend</h1>
       <div className="flex flex-col gap-4">
         <FriendRequests />
       </div>

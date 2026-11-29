@@ -44,7 +44,7 @@ export const RecentChatPreview = ({
         if (!cancelled) {
           setPreviewText(
             <span className="flex items-center gap-1 text-gray-500 italic">
-              <Lock className="w-4 h-4" />
+              <Lock className="h-4 w-4" />
               Encrypted Message
             </span>,
           );

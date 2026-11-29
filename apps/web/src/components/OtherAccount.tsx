@@ -21,7 +21,7 @@ export function OtherAccount({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="w-full h-full flex items-center justify-center p-4">
+    <div className="flex h-full w-full items-center justify-center p-4">
       <div className="max-w-md space-y-4">
         <h2 className="text-2xl font-bold">This browser is in use</h2>
         <p className="text-sm text-gray-600">

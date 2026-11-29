@@ -95,7 +95,7 @@ export function ChatInterface({ chatPartner, sessionUser }: ChatInterfaceProps) 
   };
 
   return (
-    <div className="flex-1 justify-between flex flex-col h-full max-h-[calc(100vh-6rem)]">
+    <div className="flex h-full max-h-[calc(100vh-6rem)] flex-1 flex-col justify-between">
       {showVerificationModal && trust && (
         <DeviceVerificationModal
           ownDevices={devices.own}
@@ -109,10 +109,10 @@ export function ChatInterface({ chatPartner, sessionUser }: ChatInterfaceProps) 
         />
       )}
 
-      <div className="flex sm:items-center justify-between py-3 border-b-2 border-gray-200">
+      <div className="flex justify-between border-b-2 border-gray-200 py-3 sm:items-center">
         <div className="relative flex items-center space-x-4">
           <div className="relative">
-            <div className="relative w-8 sm:w-12 h-8 sm:h-12">
+            <div className="relative h-8 w-8 sm:h-12 sm:w-12">
               <Avatar>
                 <AvatarImage src={chatPartner.picture || ""} />
                 <AvatarFallback>
@@ -122,8 +122,8 @@ export function ChatInterface({ chatPartner, sessionUser }: ChatInterfaceProps) 
             </div>
           </div>
           <div className="flex flex-col leading-tight">
-            <div className="text-xl flex items-center">
-              <span className="text-gray-700 mr-3 font-semibold">{chatPartner.username}</span>
+            <div className="flex items-center text-xl">
+              <span className="mr-3 font-semibold text-gray-700">{chatPartner.username}</span>
             </div>
             <span className="text-sm text-gray-600">{chatPartner.email}</span>
           </div>
@@ -147,14 +147,14 @@ export function ChatInterface({ chatPartner, sessionUser }: ChatInterfaceProps) 
         <div
           className={
             notice.urgent
-              ? "bg-red-100 border-l-4 border-red-500 text-red-700 p-3 text-sm"
-              : "bg-gray-100 border-l-4 border-gray-400 text-gray-700 p-3 text-sm"
+              ? "border-l-4 border-red-500 bg-red-100 p-3 text-sm text-red-700"
+              : "border-l-4 border-gray-400 bg-gray-100 p-3 text-sm text-gray-700"
           }
           role={notice.urgent ? "alert" : "status"}
         >
           {notice.text}
           {contactStates.length > 0 && (
-            <button type="button" onClick={openSecurity} className="font-bold underline ml-1">
+            <button type="button" onClick={openSecurity} className="ml-1 font-bold underline">
               Review
             </button>
           )}

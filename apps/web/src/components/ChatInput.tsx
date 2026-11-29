@@ -60,8 +60,8 @@ export const ChatInput = ({
   };
 
   return (
-    <div className="border-t border-gray-200 px-4 pt-4 mb-2 sm:mb-0">
-      <div className="relative flex-1 overflow-hidden rounded-lg shadow-sm ring-1 ring-inset ring-gray-300 focus-within:ring-2 focus-within:ring-cyan-400">
+    <div className="mb-2 border-t border-gray-200 px-4 pt-4 sm:mb-0">
+      <div className="relative flex-1 overflow-hidden rounded-lg shadow-sm ring-1 ring-gray-300 ring-inset focus-within:ring-2 focus-within:ring-cyan-400">
         <ReactTextareaAutosize
           ref={textareaRef}
           onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -83,7 +83,7 @@ export const ChatInput = ({
           </div>
         </div>
 
-        <div className="absolute right-0 bottom-0 flex justify-between py-2 pl-3 pr-2">
+        <div className="absolute right-0 bottom-0 flex justify-between py-2 pr-2 pl-3">
           <div className="flex-shrin-0">
             <Button isLoading={waiting > 0} onClick={sendMessage} type="button">
               Send

@@ -87,7 +87,7 @@ export function OTPInput({ userEmail }: { userEmail: string }) {
               pattern="[A-Za-z0-9]"
               maxLength={1}
               required
-              className="w-12 h-16 text-2xl text-center border-b-2 border-gray-300 bg-transparent text-gray-800 uppercase focus:outline-none focus:border-blue-500 transition-colors"
+              className="h-16 w-12 border-b-2 border-gray-300 bg-transparent text-center text-2xl text-gray-800 uppercase transition-colors focus:border-blue-500 focus:outline-none"
               onInput={(e) => handleInput(e, index)}
               onKeyDown={(e) => handleKeyDown(e, index)}
               ref={(el) => {
@@ -98,16 +98,16 @@ export function OTPInput({ userEmail }: { userEmail: string }) {
         </div>
         <button type="submit" disabled={isPending} className="hidden" />
       </form>
-      <div className="flex justify-between items-center mt-4 px-2">
+      <div className="mt-4 flex items-center justify-between px-2">
         <button
           type="button"
           onClick={handleResendOTP}
           disabled={isResendPending || resendCooldown > 0}
-          className="text-sm text-blue-600 hover:text-blue-800 transition-colors disabled:text-gray-400 disabled:cursor-not-allowed"
+          className="text-sm text-blue-600 transition-colors hover:text-blue-800 disabled:cursor-not-allowed disabled:text-gray-400"
         >
           {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Didn't Receive OTP?"}
         </button>
-        <p className="text-gray-600 text-sm text-right">The OTP was sent to {userEmail}.</p>
+        <p className="text-right text-sm text-gray-600">The OTP was sent to {userEmail}.</p>
       </div>
     </div>
   );

@@ -281,12 +281,12 @@ export function SetupDevicePage({ user }: { user: SafeUser }) {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
       <Card className="w-full max-w-md">
         <form onSubmit={handleSubmit}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-2xl">
-              <KeyRound className="w-6 h-6" />
+              <KeyRound className="h-6 w-6" />
               Secure Device Setup
             </CardTitle>
             <CardDescription>

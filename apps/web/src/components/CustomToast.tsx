@@ -20,9 +20,9 @@ const ToastContent = ({
         <AvatarFallback>{senderName.slice(0, 2).toUpperCase()}</AvatarFallback>
       </Avatar>
     </div>
-    <div className="flex-grow min-w-0">
-      <p className="text-sm font-medium text-gray-900 truncate">{senderName}</p>
-      <p className="text-sm text-gray-500 truncate">{senderMessage}</p>
+    <div className="min-w-0 flex-grow">
+      <p className="truncate text-sm font-medium text-gray-900">{senderName}</p>
+      <p className="truncate text-sm text-gray-500">{senderMessage}</p>
     </div>
   </div>
 );
@@ -45,7 +45,7 @@ export const CustomToast = ({
 }) => (
   <div
     className={cn(
-      "max-w-md w-full bg-white shadow-lg rounded-lg pointer-events-auto flex items-center ring-1 ring-black ring-opacity-5 z-50",
+      "ring-opacity-5 pointer-events-auto z-50 flex w-full max-w-md items-center rounded-lg bg-white shadow-lg ring-1",
       { "animate-enter": t.visible, "animate-leave": !t.visible },
     )}
   >
@@ -62,7 +62,7 @@ export const CustomToast = ({
       <button
         type="button"
         onMouseDown={(): string | number => toast.dismiss(t.id)}
-        className="h-full px-4 py-2 text-sm font-medium text-cyan-400 hover:text-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+        className="h-full px-4 py-2 text-sm font-medium text-cyan-400 hover:text-cyan-500 focus:ring-2 focus:ring-cyan-400 focus:outline-none"
       >
         Close
       </button>

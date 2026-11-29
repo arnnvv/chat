@@ -92,7 +92,7 @@ const index = createRoute({
 });
 
 const AuthSkeleton = ({ children }: { children: ReactNode }) => (
-  <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">{children}</div>
+  <div className="flex min-h-screen items-center justify-center bg-gray-100 p-4">{children}</div>
 );
 
 const login = createRoute({
@@ -221,7 +221,7 @@ const router = createRouter({
   ]),
   defaultPendingComponent: Spinner,
   defaultErrorComponent: ({ error, reset }) => (
-    <div className="flex flex-col gap-4 min-h-screen items-center justify-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
       <p>{error instanceof Error ? error.message : "Something broke."}</p>
       <Button
         onClick={() => {

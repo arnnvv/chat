@@ -11,10 +11,10 @@ import { Link } from "@/lib/navigation";
 
 function SignupForm() {
   return (
-    <Card className="w-full max-w-md bg-gray-100 border-none shadow-none">
+    <Card className="w-full max-w-md border-none bg-gray-100 shadow-none">
       <CardHeader className="space-y-2 pb-6">
-        <CardTitle className="text-3xl font-bold text-center">Sign Up</CardTitle>
-        <p className="text-sm text-muted-foreground text-center">
+        <CardTitle className="text-center text-3xl font-bold">Sign Up</CardTitle>
+        <p className="text-center text-sm text-muted-foreground">
           Create an account to get started
         </p>
       </CardHeader>
@@ -31,7 +31,7 @@ function SignupForm() {
                 placeholder="email@example.com"
                 type="email"
                 required
-                className="w-full px-3 py-2 border rounded-md"
+                className="w-full rounded-md border px-3 py-2"
               />
             </div>
             <div className="space-y-2">
@@ -44,7 +44,7 @@ function SignupForm() {
                 placeholder="Pick a Username"
                 type="text"
                 required
-                className="w-full px-3 py-2 border rounded-md"
+                className="w-full rounded-md border px-3 py-2"
               />
             </div>
             <div className="space-y-2">
@@ -57,11 +57,11 @@ function SignupForm() {
                 id="password"
                 placeholder="**********"
                 required
-                className="w-full px-3 py-2 border rounded-md"
+                className="w-full rounded-md border px-3 py-2"
               />
             </div>
           </div>
-          <Button type="submit" className="w-full bg-black hover:bg-gray-800 text-white py-2 mt-6">
+          <Button type="submit" className="mt-6 w-full bg-black py-2 text-white hover:bg-gray-800">
             Sign Up
           </Button>
         </AuthFormComponent>
@@ -71,7 +71,7 @@ function SignupForm() {
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-blue-600 hover:text-blue-800 hover:underline font-medium"
+            className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
           >
             Login
           </Link>
@@ -87,8 +87,8 @@ function SignupForm() {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <a href={`${API_ORIGIN}/login/google`} className="w-full">
-              <Button variant="outline" className="w-full bg-white hover:bg-gray-100 py-2">
-                <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
+              <Button variant="outline" className="w-full bg-white py-2 hover:bg-gray-100">
+                <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                     fill="#4285F4"
@@ -111,8 +111,8 @@ function SignupForm() {
               </Button>
             </a>
             <a href={`${API_ORIGIN}/login/github`} className="w-full">
-              <Button variant="outline" className="w-full bg-white hover:bg-gray-100 py-2">
-                <Github className="w-5 h-5 mr-2" />
+              <Button variant="outline" className="w-full bg-white py-2 hover:bg-gray-100">
+                <Github className="mr-2 h-5 w-5" />
                 GitHub
               </Button>
             </a>
@@ -125,7 +125,7 @@ function SignupForm() {
 
 export function SignupPage() {
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
       <SignupForm />
     </div>
   );

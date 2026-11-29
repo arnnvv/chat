@@ -8,7 +8,7 @@ export const SidebarChatList = ({ sessionId }: { sessionId: number }) => {
   const { friends, unseen } = useChat();
 
   return (
-    <ul className="max-h-[25rem] overflow-y-auto -mx-2 space-y-1">
+    <ul className="-mx-2 max-h-[25rem] space-y-1 overflow-y-auto">
       {[...friends]
         .sort((a, b) => a.username.localeCompare(b.username))
         .map((friend) => {
@@ -17,7 +17,7 @@ export const SidebarChatList = ({ sessionId }: { sessionId: number }) => {
             <li key={friend.id}>
               <Link
                 href={`/dashboard/chat/${chatIdFor(sessionId, friend.id)}`}
-                className="text-gray-700 hover:text-cyan-400 hover:bg-gray-50 group flex items-center gap-x-3 rounded-md p-2 text-sm leading-6 font-semibold"
+                className="group flex items-center gap-x-3 rounded-md p-2 text-sm leading-6 font-semibold text-gray-700 hover:bg-gray-50 hover:text-cyan-400"
               >
                 <Avatar>
                   <AvatarImage src={friend.picture || ""} />
@@ -27,7 +27,7 @@ export const SidebarChatList = ({ sessionId }: { sessionId: number }) => {
                 </Avatar>
                 {friend.username ? friend.username : friend.email}{" "}
                 {unseenMsgCount > 0 && (
-                  <div className="border-r-cyan-400 font-medium text-xs w-5 h-5 rounded-full flex justify-center items-center bg-cyan-400 text-white">
+                  <div className="flex h-5 w-5 items-center justify-center rounded-full border-r-cyan-400 bg-cyan-400 text-xs font-medium text-white">
                     {unseenMsgCount}
                   </div>
                 )}

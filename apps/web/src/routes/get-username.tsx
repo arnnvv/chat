@@ -8,10 +8,10 @@ import { Label } from "@/components/ui/label";
 
 export function GetUsernamePage() {
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-md space-y-8">
         <AuthFormComponent action={changeUsernameAction} onSuccessRedirect="/">
-          <div className="text-center space-y-2 mb-6">
+          <div className="mb-6 space-y-2 text-center">
             <h1 className="text-3xl font-bold text-black">Set Your Username</h1>
             <p className="text-sm text-black">
               Choose a unique username. Shouldn&apos;t start with google- or github-
@@ -23,7 +23,7 @@ export function GetUsernamePage() {
                 Username
               </Label>
               <div className="relative">
-                <AtSign className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black" />
+                <AtSign className="absolute top-1/2 left-3 -translate-y-1/2 transform text-black" />
                 <Input
                   id="username"
                   name="username"

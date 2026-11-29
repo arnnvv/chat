@@ -34,13 +34,13 @@ export function DeviceSetupCheck({ user, children }: { user: SafeUser; children:
   switch (state) {
     case "checking":
       return (
-        <div className="w-full h-full flex items-center justify-center">
+        <div className="flex h-full w-full items-center justify-center">
           <Spinner />
         </div>
       );
     case "failed":
       return (
-        <div className="w-full h-full flex flex-col gap-4 items-center justify-center">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-4">
           <p>Couldn't open your encrypted data.</p>
           <Button onClick={check}>Try again</Button>
         </div>

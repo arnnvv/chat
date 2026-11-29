@@ -7,7 +7,7 @@ import "react-loading-skeleton/dist/skeleton.css";
 
 export function SignupFormSkeleton() {
   return (
-    <Card className="w-full max-w-md bg-gray-100 border-none shadow-none animate-pulse">
+    <Card className="w-full max-w-md animate-pulse border-none bg-gray-100 shadow-none">
       <CardHeader className="space-y-2 pb-6">
         <Skeleton height={36} width={100} className="mx-auto" />
         <Skeleton height={20} width={200} className="mx-auto" />

@@ -10,7 +10,7 @@ import { Link } from "@/lib/navigation";
 export function RecentChatsPage({ user }: { user: SafeUser }) {
   return (
     <div className="container py-12">
-      <h1 className="font-bold text-5xl mb-8">Recent chats</h1>
+      <h1 className="mb-8 text-5xl font-bold">Recent chats</h1>
       <RecentChats user={user} />
     </div>
   );
@@ -24,14 +24,14 @@ function RecentChats({ user }: { user: SafeUser }) {
   }
 
   return friends.map((friend) => (
-    <div key={friend.id} className="relative bg-zinc-50 border border-zinc-200 p-3 rounded-md mb-2">
-      <div className="absolute right-4 inset-y-0 flex items-center">
+    <div key={friend.id} className="relative mb-2 rounded-md border border-zinc-200 bg-zinc-50 p-3">
+      <div className="absolute inset-y-0 right-4 flex items-center">
         <ChevronRight className="h-7 w-7 text-zinc-400" />
       </div>
       <Link href={`/dashboard/chat/${chatIdFor(user.id, friend.id)}`} className="relative sm:flex">
-        <div className="mb-4 flex-shrink-0 sm:mb-0 sm:mr-4">
+        <div className="mb-4 flex-shrink-0 sm:mr-4 sm:mb-0">
           <div className="relative h-6 w-6">
-            <Avatar className="w-8 h-8">
+            <Avatar className="h-8 w-8">
               <AvatarImage src={friend?.picture || "/default-avatar.png"} />
               <AvatarFallback>
                 {friend.username ? friend.username[0] : friend.email[0]}

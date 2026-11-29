@@ -28,27 +28,27 @@ export const FriendRequests = () => {
   return (
     <>
       {friendReqs.length === 0 ? (
-        <p className="text-sm italic text-zinc-500">No friend requests..</p>
+        <p className="text-sm text-zinc-500 italic">No friend requests..</p>
       ) : (
         friendReqs.map((friendReq) => (
-          <div key={friendReq.id} className="flex gap-4 items-center">
+          <div key={friendReq.id} className="flex items-center gap-4">
             <UserPlus className="text-black" />
-            <p className="font-medium text-lg">{friendReq.username || friendReq.email}</p>
+            <p className="text-lg font-medium">{friendReq.username || friendReq.email}</p>
             <button
               type="button"
               onClick={() => handleAccept(friendReq.id)}
               aria-label="accept friend"
-              className="w-8 h-8 bg-cyan-500 hover:bg-cyan-600 grid place-items-center rounded-full transition hover:shadow-md"
+              className="grid h-8 w-8 place-items-center rounded-full bg-cyan-500 transition hover:bg-cyan-600 hover:shadow-md"
             >
-              <Check className="font-semibold text-white w-3/4 h-3/4" />
+              <Check className="h-3/4 w-3/4 font-semibold text-white" />
             </button>
             <button
               type="button"
               onClick={() => handleReject(friendReq.id)}
               aria-label="deny friend"
-              className="w-8 h-8 bg-red-600 hover:bg-red-700 grid place-items-center rounded-full transition hover:shadow-md"
+              className="grid h-8 w-8 place-items-center rounded-full bg-red-600 transition hover:bg-red-700 hover:shadow-md"
             >
-              <X className="font-semibold text-white w-3/4 h-3/4" />
+              <X className="h-3/4 w-3/4 font-semibold text-white" />
             </button>
           </div>
         ))

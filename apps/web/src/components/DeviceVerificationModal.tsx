@@ -50,7 +50,7 @@ function DeviceList({
 }) {
   return (
     <div>
-      <h3 className="font-semibold text-sm">{title}</h3>
+      <h3 className="text-sm font-semibold">{title}</h3>
       <ul className="mt-1 space-y-1">
         {devices.map((device) => {
           const state = trustStateFor(device, trust);
@@ -63,7 +63,7 @@ function DeviceList({
                 {device.name}
                 {device.id === trust.ownDeviceId ? " (this device)" : ""}
               </span>
-              <span className="flex items-center gap-2 shrink-0">
+              <span className="flex shrink-0 items-center gap-2">
                 <span className="font-mono text-xs">{deviceFingerprint(device)}</span>
                 <span
                   className={
@@ -167,19 +167,19 @@ export function DeviceVerificationModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white p-6 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <h2 className="text-2xl font-bold flex items-center gap-2">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-6 shadow-xl">
+        <h2 className="flex items-center gap-2 text-2xl font-bold">
           <ShieldCheck className="text-blue-500" /> Chat security
         </h2>
-        <p className="text-gray-600 mt-2 text-sm">
+        <p className="mt-2 text-sm text-gray-600">
           Optional: to rule out interception, compare this number with{" "}
           <span className="font-semibold">{chatPartner.username}</span> in person or on a call you
           trust. It covers every device of both of you, so it only matches if you both see exactly
           the same devices and keys.
         </p>
-        <div className="my-4 p-4 bg-gray-100 rounded-md text-center">
-          <div className="text-lg font-mono tracking-wider break-words">
+        <div className="my-4 rounded-md bg-gray-100 p-4 text-center">
+          <div className="font-mono text-lg tracking-wider break-words">
             {snapshot.safetyNumber}
           </div>
         </div>

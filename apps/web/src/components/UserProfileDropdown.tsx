@@ -35,7 +35,7 @@ export function UserProfileDropdown({ user }: { user: SafeUser }) {
           <UploadFormComponent action={uploadFile}>
             <label
               htmlFor="upload-button"
-              className="w-full block cursor-pointer hover:bg-secondary p-2 rounded-md transition-colors"
+              className="block w-full cursor-pointer rounded-md p-2 transition-colors hover:bg-secondary"
             >
               <div className="flex items-center">
                 <Upload className="mr-2 h-4 w-4" />
