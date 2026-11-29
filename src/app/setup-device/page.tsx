@@ -4,11 +4,7 @@ import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type JSX, useState, useTransition } from "react";
 import { toast } from "sonner";
-import {
-  getCurrentDeviceStateAction,
-  publishKeyBundleAction,
-  upgradeLegacyDeviceBundleAction,
-} from "@/actions";
+import { publishKeyBundleAction } from "@/actions";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,9 +16,12 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { generateKeyId, generateOneTimePreKeyBatch } from "@/lib/crypto/client";
 import {
-  ed25519Sign,
+  generateKeyId,
+  generateOneTimePreKeyBatch,
+  signSignedPreKey,
+} from "@/lib/crypto/client";
+import {
   generateEd25519KeyPair,
   generateX25519KeyPair,
 } from "@/lib/crypto/primitives";
@@ -53,8 +52,9 @@ export default function SetupDevicePage() {
           existingIdentityKeys?.dhKeyPair ?? generateX25519KeyPair();
         const signedPreKeyId = generateKeyId();
         const signedPreKeyPair = generateX25519KeyPair();
-        const signedPreKeySignature = ed25519Sign(
+        const signedPreKeySignature = signSignedPreKey(
           signingKeyPair.privateKey,
+          identityDhKeyPair.publicKey,
           signedPreKeyPair.publicKey,
         );
         const oneTimePreKeys = generateOneTimePreKeyBatch();
@@ -70,70 +70,28 @@ export default function SetupDevicePage() {
         );
         await sessionStore.replaceOneTimePreKeys(oneTimePreKeys);
 
-        const existingDeviceId = await cryptoStore.getDeviceId();
-        const parsedExistingDeviceId = existingDeviceId
-          ? Number.parseInt(existingDeviceId, 10)
-          : null;
+        const publishResult = await publishKeyBundleAction({
+          devicePublicKey: encodeBase64(identityDhKeyPair.publicKey),
+          identitySigningPublicKey: encodeBase64(signingKeyPair.publicKey),
+          deviceName: deviceName.trim(),
+          signedPreKey: {
+            keyId: signedPreKeyId,
+            publicKey: encodeBase64(signedPreKeyPair.publicKey),
+            signature: encodeBase64(signedPreKeySignature),
+          },
+          oneTimePreKeys: oneTimePreKeys.map((key) => ({
+            keyId: key.id,
+            publicKey: encodeBase64(key.keyPair.publicKey),
+          })),
+        });
 
-        let resultingDeviceId: number | null = null;
-
-        if (
-          parsedExistingDeviceId &&
-          Number.isInteger(parsedExistingDeviceId)
-        ) {
-          const deviceState = await getCurrentDeviceStateAction(
-            parsedExistingDeviceId,
+        if (!publishResult.success || !publishResult.deviceId) {
+          throw new Error(
+            publishResult.message || "Failed to publish key bundle.",
           );
-          if (deviceState.success) {
-            const upgradeResult = await upgradeLegacyDeviceBundleAction({
-              deviceId: parsedExistingDeviceId,
-              devicePublicKey: encodeBase64(identityDhKeyPair.publicKey),
-              identitySigningPublicKey: encodeBase64(signingKeyPair.publicKey),
-              signedPreKey: {
-                keyId: signedPreKeyId,
-                publicKey: encodeBase64(signedPreKeyPair.publicKey),
-                signature: encodeBase64(signedPreKeySignature),
-              },
-              oneTimePreKeys: oneTimePreKeys.map((key) => ({
-                keyId: key.id,
-                publicKey: encodeBase64(key.keyPair.publicKey),
-              })),
-            });
-
-            if (!upgradeResult.success) {
-              throw new Error(upgradeResult.message);
-            }
-
-            resultingDeviceId = parsedExistingDeviceId;
-          }
         }
 
-        if (!resultingDeviceId) {
-          const publishResult = await publishKeyBundleAction({
-            devicePublicKey: encodeBase64(identityDhKeyPair.publicKey),
-            identitySigningPublicKey: encodeBase64(signingKeyPair.publicKey),
-            deviceName: deviceName.trim(),
-            signedPreKey: {
-              keyId: signedPreKeyId,
-              publicKey: encodeBase64(signedPreKeyPair.publicKey),
-              signature: encodeBase64(signedPreKeySignature),
-            },
-            oneTimePreKeys: oneTimePreKeys.map((key) => ({
-              keyId: key.id,
-              publicKey: encodeBase64(key.keyPair.publicKey),
-            })),
-          });
-
-          if (!publishResult.success || !publishResult.deviceId) {
-            throw new Error(
-              publishResult.message || "Failed to publish key bundle.",
-            );
-          }
-
-          resultingDeviceId = publishResult.deviceId;
-        }
-
-        await cryptoStore.saveDeviceId(String(resultingDeviceId));
+        await cryptoStore.saveDeviceId(String(publishResult.deviceId));
         toast.success("Device setup complete.");
         router.push("/dashboard");
       } catch (error) {

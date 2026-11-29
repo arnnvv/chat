@@ -3,10 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { getCurrentDeviceStateAction } from "@/actions";
-import {
-  refillOneTimePreKeysIfNeeded,
-  rotateSignedPreKeyIfNeeded,
-} from "@/lib/crypto/client";
+import { maintainDeviceKeys } from "@/lib/crypto/client";
 import { sessionStore } from "@/lib/crypto/session-store";
 import { cryptoStore } from "@/lib/crypto-store";
 import { Spinner } from "./ui/spinner";
@@ -36,23 +33,18 @@ export function DeviceSetupCheck({ children }: { children: ReactNode }) {
         }
 
         const deviceState = await getCurrentDeviceStateAction(deviceId);
-        if (!deviceState.success || deviceState.requiresUpgrade) {
+        if (!deviceState.success) {
           router.replace("/setup-device");
           return;
         }
 
-        const localOneTimePreKeyCount =
-          await sessionStore.countOneTimePreKeys();
-        const knownPreKeyCount = Math.min(
-          localOneTimePreKeyCount,
-          deviceState.oneTimePreKeyCount ?? localOneTimePreKeyCount,
-        );
-
-        await rotateSignedPreKeyIfNeeded(
-          deviceId,
-          deviceState.activeSignedPreKey?.createdAt,
-        );
-        await refillOneTimePreKeysIfNeeded(deviceId, knownPreKeyCount);
+        // Key maintenance is best effort: a network hiccup here must not
+        // send the user through device setup, which would wipe pre-keys.
+        try {
+          await maintainDeviceKeys(deviceId);
+        } catch (error) {
+          console.error("Key maintenance failed:", error);
+        }
       } catch {
         router.replace("/setup-device");
         return;

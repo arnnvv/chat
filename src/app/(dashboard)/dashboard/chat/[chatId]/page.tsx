@@ -1,15 +1,15 @@
 import { and, eq, or } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import type { JSX } from "react";
-import {
-  getCurrentSession,
-  getPaginatedMessages,
-  getVerifiedDeviceIdsForContact,
-} from "@/actions";
+import { getCurrentSession, getPaginatedMessages } from "@/actions";
 import ChatInterface from "@/components/ChatInterface";
 import { db } from "@/lib/db";
 import { friendRequests, users } from "@/lib/db/schema";
 import type { SafeUserWithDevices } from "@/lib/safe-user";
+
+// Reads the session and redirects before rendering, so render per request
+// (Next 16 Cache Components otherwise requires a Suspense boundary).
+export const instant = false;
 
 export default async function Page({
   params,
@@ -50,7 +50,7 @@ export default async function Page({
     notFound();
   }
 
-  const [partnerData, sessionData, verifiedIds, { messages: initialBatch }] =
+  const [partnerData, sessionData, { messages: initialBatch }] =
     await Promise.all([
       db.query.users.findFirst({
         where: eq(users.id, chatPartnerId),
@@ -94,15 +94,11 @@ export default async function Page({
           },
         },
       }),
-      getVerifiedDeviceIdsForContact(chatPartnerId),
       getPaginatedMessages(chatId, null),
     ]);
   if (!partnerData || !sessionData) {
     notFound();
   }
-  const initialUnverifiedDevices = partnerData.devices.filter(
-    (d) => !verifiedIds.includes(d.id),
-  );
   const initialMessages = initialBatch.reverse();
   return (
     <ChatInterface
@@ -110,7 +106,6 @@ export default async function Page({
       chatPartner={partnerData as SafeUserWithDevices}
       sessionUser={sessionData as SafeUserWithDevices}
       initialMessages={initialMessages}
-      initialUnverifiedDevices={initialUnverifiedDevices}
     />
   );
 }

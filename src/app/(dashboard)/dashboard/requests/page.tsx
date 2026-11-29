@@ -6,6 +6,10 @@ import type { FriendRequest, User } from "@/lib/db/schema";
 import { getFriendRequests } from "@/lib/getFriendRequests";
 import { resolveIdstoUsers } from "@/lib/resolveIdsToUsers";
 
+// Reads the session and redirects before rendering, so render per request
+// (Next 16 Cache Components otherwise requires a Suspense boundary).
+export const instant = false;
+
 export default async function page() {
   const { user } = await getCurrentSession();
   if (!user) return redirect("/login");

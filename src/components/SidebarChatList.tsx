@@ -5,7 +5,10 @@ import { type JSX, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { decryptConversationMessage } from "@/lib/crypto/client";
-import { parseStoredMessagePayload } from "@/lib/crypto/wire-format";
+import {
+  isRatchetMessagePayload,
+  parseStoredMessagePayload,
+} from "@/lib/crypto/wire-format";
 import { cryptoStore } from "@/lib/crypto-store";
 import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
@@ -64,10 +67,9 @@ export const SidebarChatList = ({
 
     const newMessageHandler = async (payload: NotificationPayload) => {
       const parsedPayload = parseStoredMessagePayload(payload.message.content);
-      const senderDeviceId =
-        parsedPayload && "senderDeviceId" in parsedPayload
-          ? parsedPayload.senderDeviceId
-          : null;
+      const senderDeviceId = isRatchetMessagePayload(parsedPayload)
+        ? parsedPayload.senderDeviceId
+        : null;
 
       if (
         ownDeviceId !== null &&

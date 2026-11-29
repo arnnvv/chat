@@ -10,10 +10,15 @@ import {
   wipe,
   x25519DH,
 } from "./primitives";
+import type { X3DHTransportData } from "./wire-format";
 
 const ROOT_KEY_LENGTH = 32;
 const CHAIN_KEY_LENGTH = 32;
 const MAX_SKIP = 256;
+const MAX_STORED_SKIPPED_KEYS = 1000;
+const X25519_KEY_LENGTH = 32;
+const NONCE_LENGTH = 12;
+const MAX_UINT32 = 0xffffffff;
 const SKIPPED_KEY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const EMPTY_ROOT_KEY = new Uint8Array(ROOT_KEY_LENGTH);
 
@@ -45,6 +50,24 @@ export interface RatchetSession {
   recvMessageNumber: number;
   previousSendingChainLength: number;
   skippedKeys: Map<string, SkippedMessageKey>;
+  /** X3DH associated data (IK_initiator || IK_responder). */
+  associatedData: Uint8Array;
+  /** The remote device's X25519 identity key this session was established with. */
+  remoteIdentityDHKey: Uint8Array;
+  /** The X3DH ephemeral key that created this session. */
+  handshakeEphemeralKey: Uint8Array;
+  /**
+   * Set on the initiator until the first reply arrives, so every message can
+   * carry the X3DH data and the session survives a lost first message.
+   */
+  pendingPreKey: X3DHTransportData | null;
+}
+
+export interface SessionBinding {
+  associatedData: Uint8Array;
+  remoteIdentityDHKey: Uint8Array;
+  handshakeEphemeralKey: Uint8Array;
+  pendingPreKey?: X3DHTransportData | null;
 }
 
 function cloneKeyPair(keyPair: KeyPair) {
@@ -80,7 +103,44 @@ function cloneSession(session: RatchetSession): RatchetSession {
         },
       ]),
     ),
+    associatedData: new Uint8Array(session.associatedData),
+    remoteIdentityDHKey: new Uint8Array(session.remoteIdentityDHKey),
+    handshakeEphemeralKey: new Uint8Array(session.handshakeEphemeralKey),
+    pendingPreKey: session.pendingPreKey ? { ...session.pendingPreKey } : null,
   };
+}
+
+function assertValidHeader(header: MessageHeader) {
+  if (
+    header.dhPublicKey.length !== X25519_KEY_LENGTH ||
+    !Number.isInteger(header.prevChainLength) ||
+    header.prevChainLength < 0 ||
+    header.prevChainLength > MAX_UINT32 ||
+    !Number.isInteger(header.messageNumber) ||
+    header.messageNumber < 0 ||
+    header.messageNumber > MAX_UINT32
+  ) {
+    throw new Error("Malformed message header.");
+  }
+}
+
+function buildMessageAD(session: RatchetSession, header: MessageHeader) {
+  return concat(session.associatedData, serializeHeader(header));
+}
+
+function enforceSkippedKeyLimit(session: RatchetSession) {
+  const overflow = session.skippedKeys.size - MAX_STORED_SKIPPED_KEYS;
+  if (overflow <= 0) {
+    return;
+  }
+
+  const oldest = Array.from(session.skippedKeys.entries())
+    .sort((a, b) => a[1].timestamp - b[1].timestamp)
+    .slice(0, overflow);
+  for (const [lookupKey, entry] of oldest) {
+    wipe(entry.messageKey);
+    session.skippedKeys.delete(lookupKey);
+  }
 }
 
 function bytesToHex(bytes: Uint8Array) {
@@ -160,6 +220,7 @@ function skipMessageKeys(session: RatchetSession, targetMessageNumber: number) {
     nextSession.recvMessageNumber += 1;
   }
 
+  enforceSkippedKeyLimit(nextSession);
   return nextSession;
 }
 
@@ -205,7 +266,8 @@ function performDHRatchet(
 export function initRatchetAsInitiator(
   sharedSecret: Uint8Array,
   remotePublicKey: Uint8Array,
-  remoteDeviceId = 0,
+  remoteDeviceId: number,
+  binding: SessionBinding,
 ): RatchetSession {
   const dhKeyPair = generateX25519KeyPair();
   const dhOutput = x25519DH(dhKeyPair.privateKey, remotePublicKey);
@@ -222,13 +284,18 @@ export function initRatchetAsInitiator(
     recvMessageNumber: 0,
     previousSendingChainLength: 0,
     skippedKeys: new Map(),
+    associatedData: new Uint8Array(binding.associatedData),
+    remoteIdentityDHKey: new Uint8Array(binding.remoteIdentityDHKey),
+    handshakeEphemeralKey: new Uint8Array(binding.handshakeEphemeralKey),
+    pendingPreKey: binding.pendingPreKey ?? null,
   };
 }
 
 export function initRatchetAsResponder(
   sharedSecret: Uint8Array,
   ownKeyPair: KeyPair,
-  remoteDeviceId = 0,
+  remoteDeviceId: number,
+  binding: SessionBinding,
 ): RatchetSession {
   return {
     remoteDeviceId,
@@ -241,6 +308,10 @@ export function initRatchetAsResponder(
     recvMessageNumber: 0,
     previousSendingChainLength: 0,
     skippedKeys: new Map(),
+    associatedData: new Uint8Array(binding.associatedData),
+    remoteIdentityDHKey: new Uint8Array(binding.remoteIdentityDHKey),
+    handshakeEphemeralKey: new Uint8Array(binding.handshakeEphemeralKey),
+    pendingPreKey: null,
   };
 }
 
@@ -279,7 +350,7 @@ export async function ratchetEncrypt(
     prevChainLength: nextSession.previousSendingChainLength,
     messageNumber: nextSession.sendMessageNumber,
   };
-  const associatedData = serializeHeader(header);
+  const associatedData = buildMessageAD(nextSession, header);
   const { ciphertext, nonce } = await aeadEncrypt(
     messageKey,
     plaintext,
@@ -305,6 +376,11 @@ export async function ratchetDecrypt(
   session: RatchetSession,
   envelope: EncryptedEnvelope,
 ) {
+  assertValidHeader(envelope.header);
+  if (envelope.nonce.length !== NONCE_LENGTH) {
+    throw new Error("Malformed message nonce.");
+  }
+
   let nextSession = cloneSession(session);
   pruneExpiredSkippedKeys(nextSession);
 
@@ -313,7 +389,7 @@ export async function ratchetDecrypt(
     envelope.header.messageNumber,
   );
   const skippedKey = nextSession.skippedKeys.get(lookupKey);
-  const associatedData = serializeHeader(envelope.header);
+  const associatedData = buildMessageAD(nextSession, envelope.header);
 
   if (skippedKey) {
     nextSession.skippedKeys.delete(lookupKey);
@@ -339,6 +415,13 @@ export async function ratchetDecrypt(
   if (needsDHRatchet) {
     nextSession = skipMessageKeys(nextSession, envelope.header.prevChainLength);
     nextSession = performDHRatchet(nextSession, envelope.header.dhPublicKey);
+  }
+
+  if (
+    !needsDHRatchet &&
+    envelope.header.messageNumber < nextSession.recvMessageNumber
+  ) {
+    throw new Error("Duplicate or replayed message.");
   }
 
   nextSession = skipMessageKeys(nextSession, envelope.header.messageNumber);

@@ -147,7 +147,7 @@ export const getFriendsWithLastMessage = async (
             senderId: row.lastMessageSenderId,
             recipientId: row.lastMessageRecipientId,
             content: row.lastMessageContent,
-            protocolVersion: row.lastMessageProtocolVersion ?? 1,
+            protocolVersion: row.lastMessageProtocolVersion ?? 2,
             createdAt: new Date(row.lastMessageCreatedAt),
           }
         : {
@@ -155,7 +155,7 @@ export const getFriendsWithLastMessage = async (
             senderId: -1,
             recipientId: -1,
             content: " ",
-            protocolVersion: 1,
+            protocolVersion: 2,
             createdAt: new Date(0),
           },
     }),

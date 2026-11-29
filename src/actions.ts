@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { cache } from "react";
@@ -12,12 +12,16 @@ import {
   type SessionValidationResult,
   validateSessionToken,
 } from "./lib/auth";
-import type { StoredMessagePayload } from "./lib/crypto/wire-format";
+import {
+  isRatchetMessagePayload,
+  isRatchetRecipientPayload,
+  type RatchetMessagePayload,
+} from "./lib/crypto/wire-format";
+import { verifySignedPreKey } from "./lib/crypto/x3dh";
 import { db } from "./lib/db";
 import {
   type Device,
   devices,
-  deviceVerifications,
   emailVerificationRequests,
   type FriendRequest,
   friendReqStatusEnum,
@@ -31,6 +35,7 @@ import {
   users,
 } from "./lib/db/schema";
 import { sendEmail } from "./lib/email";
+import { decodeBase64 } from "./lib/encoding";
 import type { ActionResult } from "./lib/formComtrol";
 import {
   hashPassword,
@@ -39,10 +44,11 @@ import {
 } from "./lib/password";
 import { pusherServer } from "./lib/pusher-server";
 import { globalGETRateLimit, globalPOSTRateLimit } from "./lib/request";
-import type {
-  PublicDeviceInfo,
-  SafeUser,
-  SafeUserWithDevices,
+import {
+  type PublicDeviceInfo,
+  type SafeUser,
+  type SafeUserWithDevices,
+  toPublicDevice,
 } from "./lib/safe-user";
 import { deleteSessionTokenCookie, setSessionTokenCookie } from "./lib/session";
 import { utapi } from "./lib/upload";
@@ -1026,12 +1032,10 @@ export const sendMessageAction = async ({
   senderDeviceId,
   receiverId,
   payload,
-  protocolVersion,
 }: {
   senderDeviceId: number;
   receiverId: number;
-  payload: StoredMessagePayload;
-  protocolVersion: 1 | 2;
+  payload: RatchetMessagePayload;
 }): Promise<
   | {
       message: string;
@@ -1053,8 +1057,20 @@ export const sendMessageAction = async ({
     const sender = await requireAuthenticatedUser();
     await getOwnedDeviceOrThrow(sender.id, senderDeviceId);
 
+    if (
+      !isRatchetMessagePayload(payload) ||
+      !Object.values(payload.recipients).every(isRatchetRecipientPayload)
+    ) {
+      return { error: "Only end-to-end encrypted messages are accepted." };
+    }
+
     if (payload.senderDeviceId !== senderDeviceId) {
       return { error: "Sender device mismatch." };
+    }
+
+    const serializedPayload = JSON.stringify(payload);
+    if (serializedPayload.length > MAX_MESSAGE_PAYLOAD_LENGTH) {
+      return { error: "Message is too large." };
     }
 
     const canMessage = await areUsersFriends(sender.id, receiverId);
@@ -1090,8 +1106,8 @@ export const sendMessageAction = async ({
     const messageData: NewMessage = {
       senderId: sender.id,
       recipientId: receiverId,
-      content: JSON.stringify(payload),
-      protocolVersion,
+      content: serializedPayload,
+      protocolVersion: 2,
       createdAt: new Date(),
     };
 
@@ -1163,55 +1179,6 @@ export const sendMessageAction = async ({
   }
 };
 
-export async function registerDeviceAction(
-  publicKey: string,
-  deviceName: string,
-) {
-  if (!(await globalPOSTRateLimit())) {
-    return { success: false, message: "Too many requests" };
-  }
-
-  const { user } = await getCurrentSession();
-  if (!user) {
-    return { success: false, message: "Not authenticated" };
-  }
-
-  if (!publicKey || typeof publicKey !== "string" || publicKey.length < 1) {
-    return { success: false, message: "Invalid public key" };
-  }
-  if (!deviceName || typeof deviceName !== "string" || deviceName.length < 1) {
-    return { success: false, message: "Invalid device name" };
-  }
-
-  try {
-    const [newDevice] = await db
-      .insert(devices)
-      .values({
-        userId: user.id,
-        publicKey,
-        name: deviceName,
-      })
-      .returning();
-
-    return {
-      success: true,
-      message: `Device registered successfully with ID: ${newDevice.id}`,
-    };
-  } catch (error) {
-    console.error("Failed to register device:", error);
-    if (error instanceof Error && error.message.includes("unique constraint")) {
-      return {
-        success: false,
-        message: "This public key is already registered for this user.",
-      };
-    }
-    return {
-      success: false,
-      message: "Failed to register device. Please try again.",
-    };
-  }
-}
-
 type SignedPreKeyInput = {
   keyId: number;
   publicKey: string;
@@ -1235,20 +1202,86 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+const MAX_MESSAGE_PAYLOAD_LENGTH = 1024 * 1024;
+const MAX_ONE_TIME_PREKEYS_PER_UPLOAD = 100;
+const MAX_DEVICE_NAME_LENGTH = 100;
+
 function isValidNumericKeyId(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 0x7fffffff
+  );
+}
+
+/** True if `value` is base64 that decodes to exactly `byteLength` bytes. */
+function isBase64OfLength(value: unknown, byteLength: number) {
+  if (!isNonEmptyString(value) || value.length > 128) {
+    return false;
+  }
+  try {
+    return decodeBase64(value).length === byteLength;
+  } catch {
+    return false;
+  }
+}
+
+function isPublicKey(value: unknown) {
+  return isBase64OfLength(value, 32);
+}
+
+function isValidDeviceName(value: unknown): value is string {
+  return (
+    isNonEmptyString(value) &&
+    value.trim().length > 0 &&
+    value.length <= MAX_DEVICE_NAME_LENGTH
+  );
 }
 
 function validateSignedPreKeyInput(value: SignedPreKeyInput) {
   return (
+    typeof value === "object" &&
+    value !== null &&
     isValidNumericKeyId(value.keyId) &&
-    isNonEmptyString(value.publicKey) &&
-    isNonEmptyString(value.signature)
+    isPublicKey(value.publicKey) &&
+    isBase64OfLength(value.signature, 64)
   );
 }
 
+/** Refuses to publish a pre-key that senders would have to reject. */
+function hasValidPreKeySignature(
+  devicePublicKey: string,
+  identitySigningPublicKey: string,
+  signedPreKey: SignedPreKeyInput,
+) {
+  try {
+    return verifySignedPreKey(
+      decodeBase64(identitySigningPublicKey),
+      decodeBase64(devicePublicKey),
+      decodeBase64(signedPreKey.publicKey),
+      decodeBase64(signedPreKey.signature),
+    );
+  } catch {
+    return false;
+  }
+}
+
 function validateOneTimePreKeyInput(value: OneTimePreKeyInput) {
-  return isValidNumericKeyId(value.keyId) && isNonEmptyString(value.publicKey);
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    isValidNumericKeyId(value.keyId) &&
+    isPublicKey(value.publicKey)
+  );
+}
+
+function validateOneTimePreKeyBatch(value: unknown) {
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_ONE_TIME_PREKEYS_PER_UPLOAD &&
+    value.every(validateOneTimePreKeyInput)
+  );
 }
 
 export async function publishKeyBundleAction(
@@ -1262,14 +1295,23 @@ export async function publishKeyBundleAction(
     const user = await requireAuthenticatedUser();
 
     if (
-      !isNonEmptyString(input.devicePublicKey) ||
-      !isNonEmptyString(input.identitySigningPublicKey) ||
-      !isNonEmptyString(input.deviceName) ||
+      !isPublicKey(input.devicePublicKey) ||
+      !isPublicKey(input.identitySigningPublicKey) ||
+      !isValidDeviceName(input.deviceName) ||
       !validateSignedPreKeyInput(input.signedPreKey) ||
-      !Array.isArray(input.oneTimePreKeys) ||
-      input.oneTimePreKeys.some((key) => !validateOneTimePreKeyInput(key))
+      !validateOneTimePreKeyBatch(input.oneTimePreKeys)
     ) {
       return { success: false, message: "Invalid key bundle payload." };
+    }
+
+    if (
+      !hasValidPreKeySignature(
+        input.devicePublicKey,
+        input.identitySigningPublicKey,
+        input.signedPreKey,
+      )
+    ) {
+      return { success: false, message: "Invalid signed pre-key signature." };
     }
 
     const deviceId = await db.transaction(async (tx) => {
@@ -1348,79 +1390,6 @@ export async function publishKeyBundleAction(
     return {
       success: false,
       message: `Failed to publish key bundle: ${error}`,
-    };
-  }
-}
-
-export async function upgradeLegacyDeviceBundleAction(input: {
-  deviceId: number;
-  devicePublicKey: string;
-  identitySigningPublicKey: string;
-  signedPreKey: SignedPreKeyInput;
-  oneTimePreKeys: OneTimePreKeyInput[];
-}) {
-  if (!(await globalPOSTRateLimit())) {
-    return { success: false, message: "Too many requests" };
-  }
-
-  try {
-    const user = await requireAuthenticatedUser();
-    await getOwnedDeviceOrThrow(user.id, input.deviceId);
-
-    if (
-      !isNonEmptyString(input.devicePublicKey) ||
-      !isNonEmptyString(input.identitySigningPublicKey) ||
-      !validateSignedPreKeyInput(input.signedPreKey) ||
-      !Array.isArray(input.oneTimePreKeys) ||
-      input.oneTimePreKeys.some((key) => !validateOneTimePreKeyInput(key))
-    ) {
-      return { success: false, message: "Invalid upgrade bundle." };
-    }
-
-    await db.transaction(async (tx) => {
-      await tx
-        .update(devices)
-        .set({
-          publicKey: input.devicePublicKey,
-          identitySigningPublicKey: input.identitySigningPublicKey,
-        })
-        .where(
-          and(eq(devices.id, input.deviceId), eq(devices.userId, user.id)),
-        );
-
-      await tx
-        .update(signedPreKeys)
-        .set({ isActive: false })
-        .where(eq(signedPreKeys.deviceId, input.deviceId));
-
-      await tx
-        .delete(oneTimePreKeys)
-        .where(eq(oneTimePreKeys.deviceId, input.deviceId));
-
-      await tx.insert(signedPreKeys).values({
-        deviceId: input.deviceId,
-        keyId: input.signedPreKey.keyId,
-        publicKey: input.signedPreKey.publicKey,
-        signature: input.signedPreKey.signature,
-        isActive: true,
-      });
-
-      if (input.oneTimePreKeys.length > 0) {
-        await tx.insert(oneTimePreKeys).values(
-          input.oneTimePreKeys.map((key) => ({
-            deviceId: input.deviceId,
-            keyId: key.keyId,
-            publicKey: key.publicKey,
-          })),
-        );
-      }
-    });
-
-    return { success: true, message: "Device upgraded successfully." };
-  } catch (error) {
-    return {
-      success: false,
-      message: `Failed to upgrade device: ${error}`,
     };
   }
 }
@@ -1528,11 +1497,7 @@ export async function refillOneTimePreKeysAction(
     const user = await requireAuthenticatedUser();
     await getOwnedDeviceOrThrow(user.id, deviceId);
 
-    if (
-      !Array.isArray(keys) ||
-      keys.length === 0 ||
-      keys.some((key) => !validateOneTimePreKeyInput(key))
-    ) {
+    if (!validateOneTimePreKeyBatch(keys) || keys.length === 0) {
       return { success: false, message: "Invalid one-time pre-key payload." };
     }
 
@@ -1563,10 +1528,20 @@ export async function rotateSignedPreKeyAction(input: {
 
   try {
     const user = await requireAuthenticatedUser();
-    await getOwnedDeviceOrThrow(user.id, input.deviceId);
+    const device = await getOwnedDeviceOrThrow(user.id, input.deviceId);
 
     if (!validateSignedPreKeyInput(input.signedPreKey)) {
       return { success: false, message: "Invalid signed pre-key payload." };
+    }
+
+    if (
+      !hasValidPreKeySignature(
+        device.publicKey,
+        device.identitySigningPublicKey,
+        input.signedPreKey,
+      )
+    ) {
+      return { success: false, message: "Invalid signed pre-key signature." };
     }
 
     await db.transaction(async (tx) => {
@@ -1612,7 +1587,6 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
     createdAt: string;
   } | null;
   oneTimePreKeyCount?: number;
-  requiresUpgrade?: boolean;
   error?: string;
 }> {
   if (!(await globalGETRateLimit())) {
@@ -1658,9 +1632,6 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
           }
         : null,
       oneTimePreKeyCount: deviceOneTimePreKeys.length,
-      requiresUpgrade:
-        device.identitySigningPublicKey.length === 0 ||
-        activeSignedPreKey === null,
     };
   } catch (error) {
     return { success: false, error: `Failed to load device state: ${error}` };
@@ -1720,75 +1691,31 @@ export async function getPaginatedMessages(
   return { messages: fetchedMessages, nextCursor };
 }
 
-export async function getVerifiedDeviceIdsForContact(
-  contactUserId: number,
-): Promise<number[]> {
-  const { user } = await getCurrentSession();
-  if (!user) {
-    throw new Error("Not authenticated");
-  }
-
-  if (contactUserId !== user.id) {
-    const canAccessContact = await areUsersFriends(user.id, contactUserId);
-    if (!canAccessContact) {
-      throw new Error("You are not allowed to view these devices.");
-    }
-  }
-
-  const contactDevices = await db.query.devices.findMany({
-    where: eq(devices.userId, contactUserId),
-    columns: { id: true },
-  });
-
-  if (contactDevices.length === 0) {
-    return [];
-  }
-
-  const contactDeviceIds = contactDevices.map((d) => d.id);
-
-  const verifications = await db
-    .select({ verifiedDeviceId: deviceVerifications.verifiedDeviceId })
-    .from(deviceVerifications)
-    .where(
-      and(
-        eq(deviceVerifications.verifierUserId, user.id),
-        inArray(deviceVerifications.verifiedDeviceId, contactDeviceIds),
-      ),
-    );
-
-  return verifications.map((v) => v.verifiedDeviceId);
-}
-
-/**
- * Marks a set of devices as trusted by the current user.
- * @param deviceIdsToVerify An array of device IDs to mark as verified.
- * @returns ActionResult indicating success or failure.
- */
-export async function verifyDevicesAction(deviceIdsToVerify: number[]) {
-  const { user } = await getCurrentSession();
-  if (!user) {
-    return { success: false, message: "Not authenticated" };
-  }
-
-  if (!Array.isArray(deviceIdsToVerify) || deviceIdsToVerify.length === 0) {
-    return { success: false, message: "No device IDs provided" };
+/** Current devices of both people in a chat, so open pages don't go stale. */
+export async function getChatDevicesAction(contactId: number): Promise<{
+  own: PublicDeviceInfo[];
+  contact: PublicDeviceInfo[];
+} | null> {
+  if (!(await globalGETRateLimit())) {
+    return null;
   }
 
   try {
-    const valuesToInsert = deviceIdsToVerify.map((deviceId) => ({
-      verifierUserId: user.id,
-      verifiedDeviceId: deviceId,
-    }));
+    const user = await requireAuthenticatedUser();
+    if (!(await areUsersFriends(user.id, contactId))) {
+      return null;
+    }
 
-    // 'onConflictDoNothing' handles cases where a device is already verified.
-    await db
-      .insert(deviceVerifications)
-      .values(valuesToInsert)
-      .onConflictDoNothing();
+    const rows = await db.query.devices.findMany({
+      where: or(eq(devices.userId, user.id), eq(devices.userId, contactId)),
+    });
+    const current = rows.map(toPublicDevice);
 
-    return { success: true, message: "Devices verified successfully." };
-  } catch (error) {
-    console.error("Failed to verify devices:", error);
-    return { success: false, message: "An unexpected error occurred." };
+    return {
+      own: current.filter((device) => device.userId === user.id),
+      contact: current.filter((device) => device.userId === contactId),
+    };
+  } catch {
+    return null;
   }
 }

@@ -1,14 +1,17 @@
 "use client";
 
-import { ShieldAlert } from "lucide-react";
-import type { JSX } from "react";
-import { useState } from "react";
-import { toast } from "sonner";
-import { getVerifiedDeviceIdsForContact } from "@/actions";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { getChatDevicesAction } from "@/actions";
 import { ChatInput } from "@/components/ChatInput";
 import { DeviceVerificationModal } from "@/components/DeviceVerificationModal";
 import { MessagesComp } from "@/components/MessagesComp";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  loadTrustContext,
+  type TrustContext,
+  trustStateFor,
+} from "@/lib/crypto/trust-store";
 import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
 
@@ -17,7 +20,6 @@ interface ChatInterfaceProps {
   chatPartner: UserWithDevices;
   sessionUser: UserWithDevices;
   initialMessages: Message[];
-  initialUnverifiedDevices: UserWithDevices["devices"];
 }
 
 export default function ChatInterface({
@@ -25,30 +27,101 @@ export default function ChatInterface({
   chatPartner,
   sessionUser,
   initialMessages,
-  initialUnverifiedDevices,
 }: ChatInterfaceProps) {
-  const [unverifiedDevices, setUnverifiedDevices] = useState(
-    initialUnverifiedDevices,
-  );
+  const [trust, setTrust] = useState<TrustContext | null>(null);
+  const [trustVersion, setTrustVersion] = useState(0);
   const [showVerificationModal, setShowVerificationModal] = useState(false);
 
-  const handleVerificationComplete = async () => {
-    setShowVerificationModal(false);
-    toast.info("Refreshing verification status...");
-    const verifiedIds = await getVerifiedDeviceIdsForContact(chatPartner.id);
-    setUnverifiedDevices(
-      chatPartner.devices.filter((d) => !verifiedIds.includes(d.id)),
+  const [devices, setDevices] = useState({
+    own: sessionUser.devices,
+    contact: chatPartner.devices,
+  });
+
+  const refreshTrust = useCallback(async () => {
+    const [current, context] = await Promise.all([
+      getChatDevicesAction(chatPartner.id).catch(() => null),
+      loadTrustContext(),
+    ]);
+    if (current) {
+      setDevices(current);
+    }
+    setTrust(context);
+  }, [chatPartner.id]);
+
+  // Pick up devices added since the page loaded.
+  useEffect(() => {
+    refreshTrust();
+    window.addEventListener("focus", refreshTrust);
+    return () => window.removeEventListener("focus", refreshTrust);
+  }, [refreshTrust]);
+
+  const contactStates = trust
+    ? devices.contact
+        .map((d) => trustStateFor(d, trust))
+        .filter((state) => state !== "unsupported")
+    : [];
+  const ownStates = trust
+    ? devices.own.map((d) => trustStateFor(d, trust))
+    : [];
+  const contactWasVerified =
+    trust !== null &&
+    Array.from(trust.pins.values()).some(
+      (pin) => pin.userId === chatPartner.id && pin.verifiedAt !== null,
     );
+
+  const isVerified =
+    contactStates.length > 0 && contactStates.every((s) => s === "verified");
+  const hasChangedKeys =
+    contactStates.includes("changed") || ownStates.includes("changed");
+  const hasNewVerifiedDevice =
+    contactWasVerified && contactStates.includes("new");
+  const hasUnlinkedOwnDevice = ownStates.includes("new");
+
+  let notice: { text: string; urgent: boolean } | null = null;
+  if (trust && contactStates.length === 0) {
+    notice = {
+      text: `${chatPartner.username} hasn't set up a device yet. You can message them once they log in and finish device setup.`,
+      urgent: false,
+    };
+  } else if (hasChangedKeys) {
+    notice = {
+      text: "Security keys in this chat changed. Sending may be blocked until you review them.",
+      urgent: true,
+    };
+  } else if (hasNewVerifiedDevice) {
+    notice = {
+      text: `${chatPartner.username} added a device since you verified them. It won't get your messages until you review it.`,
+      urgent: true,
+    };
+  } else if (hasUnlinkedOwnDevice) {
+    notice = {
+      text: "Your account has another device that won't get copies of your messages until you approve it.",
+      urgent: false,
+    };
+  }
+
+  const handleVerified = async () => {
+    setShowVerificationModal(false);
+    await refreshTrust();
+    setTrustVersion((v) => v + 1);
+  };
+
+  const openSecurity = async () => {
+    await refreshTrust();
+    setShowVerificationModal(true);
   };
 
   return (
     <div className="flex-1 justify-between flex flex-col h-full max-h-[calc(100vh-6rem)]">
-      {showVerificationModal && (
+      {showVerificationModal && trust && (
         <DeviceVerificationModal
+          ownDevices={devices.own}
+          contactDevices={devices.contact}
           sessionUser={sessionUser}
           chatPartner={chatPartner}
-          unverifiedDevices={unverifiedDevices}
-          onVerificationComplete={handleVerificationComplete}
+          trust={trust}
+          onClose={() => setShowVerificationModal(false)}
+          onVerified={handleVerified}
         />
       )}
 
@@ -75,28 +148,40 @@ export default function ChatInterface({
             <span className="text-sm text-gray-600">{chatPartner.email}</span>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={openSecurity}
+          disabled={contactStates.length === 0}
+          className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 disabled:opacity-50"
+        >
+          {isVerified ? (
+            <ShieldCheck className="h-4 w-4 text-green-600" />
+          ) : (
+            <ShieldAlert className="h-4 w-4" />
+          )}
+          {isVerified ? "Verified" : "Security"}
+        </button>
       </div>
 
-      {unverifiedDevices.length > 0 && (
+      {notice && (
         <div
-          className="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4"
-          role="alert"
+          className={
+            notice.urgent
+              ? "bg-red-100 border-l-4 border-red-500 text-red-700 p-3 text-sm"
+              : "bg-gray-100 border-l-4 border-gray-400 text-gray-700 p-3 text-sm"
+          }
+          role={notice.urgent ? "alert" : "status"}
         >
-          <p className="font-bold flex items-center gap-2">
-            <ShieldAlert />
-            Security Alert
-          </p>
-          <p>
-            {chatPartner.username} has new, unverified devices.{" "}
+          {notice.text}
+          {contactStates.length > 0 && (
             <button
               type="button"
-              onClick={() => setShowVerificationModal(true)}
-              className="font-bold underline ml-1 hover:text-yellow-800"
+              onClick={openSecurity}
+              className="font-bold underline ml-1"
             >
-              Verify their identity
-            </button>{" "}
-            to ensure your chat is secure.
-          </p>
+              Review
+            </button>
+          )}
         </div>
       )}
 
@@ -106,8 +191,9 @@ export default function ChatInterface({
         sessionImg={sessionUser.picture}
         sessionId={sessionUser.id}
         initialMessages={initialMessages}
+        trustVersion={trustVersion}
       />
-      <ChatInput sender={sessionUser} receiver={chatPartner} />
+      <ChatInput receiver={chatPartner} onSent={refreshTrust} />
     </div>
   );
 }
