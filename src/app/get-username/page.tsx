@@ -22,34 +22,34 @@ export default async function GetUsername() {
     return redirect("/");
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-8">
+    <div className="page-center-plain">
+      <div className="form-page">
         <AuthFormComponent action={changeUsernameAction} onSuccessRedirect="/">
-          <div className="text-center space-y-2 mb-6">
-            <h1 className="text-3xl font-bold text-black">Set Your Username</h1>
-            <p className="text-sm text-black">
+          <div className="username-header">
+            <h1 className="username-title">Set Your Username</h1>
+            <p className="username-text">
               Choose a unique username. Shouldn&apos;t start with google- or
               github-
             </p>
           </div>
-          <div className="space-y-4">
-            <div className="space-y-2">
+          <div className="stack-4">
+            <div className="stack-2">
               <Label htmlFor="username" className="text-black">
                 Username
               </Label>
               <div className="relative">
-                <AtSign className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black" />
+                <AtSign className="username-icon" />
                 <Input
                   id="username"
                   name="username"
                   type="text"
                   placeholder="Pick a username"
-                  className="pl-10 text-black"
+                  className="username-input"
                   required
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="full-width">
               Set Username
             </Button>
           </div>

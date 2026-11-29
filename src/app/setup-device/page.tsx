@@ -286,12 +286,12 @@ export default function SetupDevicePage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
-      <Card className="w-full max-w-md">
+    <div className="page-center">
+      <Card className="setup-card">
         <form onSubmit={handleSubmit}>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-2xl">
-              <KeyRound className="w-6 h-6" />
+            <CardTitle className="setup-title">
+              <KeyRound className="icon-6" />
               Secure Device Setup
             </CardTitle>
             <CardDescription>
@@ -301,10 +301,10 @@ export default function SetupDevicePage() {
             </CardDescription>
           </CardHeader>
           {hasPasskeys === true && (
-            <CardContent className="space-y-2">
+            <CardContent className="stack-2">
               <Button
                 type="button"
-                className="w-full"
+                className="full-width"
                 isLoading={
                   isPending || isPrompting || (!prepared && !loadFailed)
                 }
@@ -318,7 +318,7 @@ export default function SetupDevicePage() {
                     : "Set up with your passkey"}
               </Button>
               {loadFailed && (
-                <p className="text-sm text-red-600" role="alert">
+                <p className="setup-error" role="alert">
                   Couldn't load your account. Reload the page to retry.
                 </p>
               )}
@@ -327,7 +327,7 @@ export default function SetupDevicePage() {
           {hasPasskeys === false && (
             <>
               <CardContent>
-                <div className="space-y-2">
+                <div className="stack-2">
                   <Label htmlFor="device-name">Device Name</Label>
                   <Input
                     id="device-name"
@@ -341,7 +341,11 @@ export default function SetupDevicePage() {
                 </div>
               </CardContent>
               <CardFooter>
-                <Button type="submit" className="w-full" isLoading={isPending}>
+                <Button
+                  type="submit"
+                  className="full-width"
+                  isLoading={isPending}
+                >
                   {isPending ? "Securing..." : "Save and Continue"}
                 </Button>
               </CardFooter>

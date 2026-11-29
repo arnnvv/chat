@@ -11,42 +11,40 @@ import "react-loading-skeleton/dist/skeleton.css";
 
 export function SignupFormSkeleton() {
   return (
-    <Card className="w-full max-w-md bg-gray-100 border-none shadow-none animate-pulse">
-      <CardHeader className="space-y-2 pb-6">
-        <Skeleton height={36} width={100} className="mx-auto" />
-        <Skeleton height={20} width={200} className="mx-auto" />
+    <Card className="auth-card-loading">
+      <CardHeader className="auth-header">
+        <Skeleton height={36} width={100} className="auth-skeleton-center" />
+        <Skeleton height={20} width={200} className="auth-skeleton-center" />
       </CardHeader>
-      <CardContent className="space-y-8">
-        <div className="space-y-4">
-          <div className="space-y-2">
+      <CardContent className="stack-8">
+        <div className="stack-4">
+          <div className="stack-2">
             <Skeleton height={20} width={80} />
             <Skeleton height={40} />
           </div>
-          <div className="space-y-2">
+          <div className="stack-2">
             <Skeleton height={20} width={80} />
             <Skeleton height={40} />
           </div>
-          <div className="space-y-2">
+          <div className="stack-2">
             <Skeleton height={20} width={80} />
             <Skeleton height={40} />
           </div>
         </div>
-        <Skeleton height={40} className="mt-6" />
+        <Skeleton height={40} className="auth-skeleton-gap" />
       </CardContent>
-      <CardFooter className="flex flex-col items-center space-y-6">
+      <CardFooter className="auth-footer">
         <Skeleton height={20} width={200} />
-        <div className="w-full">
-          <div className="relative py-4">
-            <div className="absolute inset-0 flex items-center">
-              <Separator className="w-full" />
+        <div className="full-width">
+          <div className="auth-divider">
+            <div className="auth-divider-line">
+              <Separator className="full-width" />
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-gray-100 px-2 text-muted-foreground">
-                Or sign up with
-              </span>
+            <div className="auth-divider-text">
+              <span className="auth-divider-label">Or sign up with</span>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="auth-providers">
             <Skeleton height={40} />
             <Skeleton height={40} />
           </div>

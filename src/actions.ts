@@ -1,6 +1,5 @@
 "use server";
 
-import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
@@ -24,23 +23,26 @@ import {
   type RatchetMessagePayload,
 } from "./lib/crypto/wire-format";
 import { verifySignedPreKey } from "./lib/crypto/x3dh";
-import { db } from "./lib/db";
+import { db, type Sql } from "./lib/db";
+import {
+  areFriends,
+  findUserByEmail,
+  findUserById,
+  findUserWithDevices,
+} from "./lib/db/queries";
 import {
   type Device,
-  devices,
-  emailVerificationRequests,
+  type DeviceRow,
+  type EmailVerificationRequest,
   type FriendRequest,
-  friendReqStatusEnum,
-  friendRequests,
   type Message,
-  messages,
-  type NewMessage,
-  oneTimePreKeys,
-  signedPreKeys,
+  type MessageRow,
+  type SignedPreKeyRow,
+  toDevice,
+  toMessage,
   type User,
-  users,
-} from "./lib/db/schema";
-import { sendEmail } from "./lib/email";
+} from "./lib/db/rows";
+import { deleteUserEmailVerificationRequest, sendEmail } from "./lib/email";
 import { decodeBase64 } from "./lib/encoding";
 import type { ActionResult } from "./lib/formComtrol";
 import {
@@ -50,12 +52,7 @@ import {
 } from "./lib/password";
 import { pusherServer } from "./lib/pusher-server";
 import { globalGETRateLimit, globalPOSTRateLimit } from "./lib/request";
-import {
-  type PublicDeviceInfo,
-  type SafeUser,
-  type SafeUserWithDevices,
-  toPublicDevice,
-} from "./lib/safe-user";
+import { type PublicDeviceInfo, toPublicDevice } from "./lib/safe-user";
 import { deleteSessionTokenCookie, setSessionTokenCookie } from "./lib/session";
 import { utapi } from "./lib/upload";
 import { chatHrefConstructor, toPusherKey } from "./lib/utils";
@@ -75,94 +72,12 @@ export const getCurrentSession = cache(
   },
 );
 
-function toSafeUser(
-  user: Pick<User, "id" | "username" | "email" | "verified" | "picture">,
-): SafeUser {
-  return {
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    verified: user.verified,
-    picture: user.picture,
-  };
-}
-
-function toPublicDeviceInfo(
-  device: Pick<
-    Device,
-    "id" | "userId" | "publicKey" | "identitySigningPublicKey" | "name"
-  >,
-): PublicDeviceInfo {
-  return {
-    id: device.id,
-    userId: device.userId,
-    publicKey: device.publicKey,
-    identitySigningPublicKey: device.identitySigningPublicKey,
-    name: device.name,
-  };
-}
-
-async function getSafeUserWithDevicesById(
-  userId: number,
-): Promise<SafeUserWithDevices | null> {
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, userId),
-    columns: {
-      id: true,
-      username: true,
-      email: true,
-      verified: true,
-      picture: true,
-    },
-    with: {
-      devices: {
-        columns: {
-          id: true,
-          userId: true,
-          publicKey: true,
-          identitySigningPublicKey: true,
-          name: true,
-        },
-      },
-    },
-  });
-
-  if (!user) {
-    return null;
-  }
-
-  return {
-    ...toSafeUser(user),
-    devices: user.devices.map(toPublicDeviceInfo),
-  };
-}
-
 async function areUsersFriends(userIdA: number, userIdB: number) {
   if (userIdA === userIdB) {
     return true;
   }
 
-  const friendship = await db.query.friendRequests.findFirst({
-    where: (requests, { and, or }) =>
-      and(
-        or(
-          and(
-            eq(requests.requesterId, userIdA),
-            eq(requests.recipientId, userIdB),
-          ),
-          and(
-            eq(requests.requesterId, userIdB),
-            eq(requests.recipientId, userIdA),
-          ),
-        ),
-        eq(requests.status, "accepted"),
-      ),
-    columns: {
-      id: true,
-    },
-  });
-
-  return Boolean(friendship);
+  return areFriends(userIdA, userIdB);
 }
 
 async function requireAuthenticatedUser(): Promise<User> {
@@ -173,19 +88,71 @@ async function requireAuthenticatedUser(): Promise<User> {
   return user;
 }
 
+async function findVerificationRequest(
+  userId: number,
+  code: string,
+): Promise<Pick<EmailVerificationRequest, "expiresAt"> | undefined> {
+  const [request] = await db<Pick<EmailVerificationRequest, "expiresAt">>`
+    SELECT expires_at AS "expiresAt" FROM chat_email_verification_request
+    WHERE user_id = ${userId} AND code = ${code}
+    LIMIT 1
+  `;
+  return request;
+}
+
+async function findActiveSignedPreKey(
+  deviceId: number,
+): Promise<SignedPreKeyRow | undefined> {
+  const [key] = await db<SignedPreKeyRow>`
+    SELECT key_id, public_key, kem_public_key, signature, created_at
+    FROM chat_device_signed_prekeys
+    WHERE device_id = ${deviceId} AND is_active
+    ORDER BY created_at DESC
+    LIMIT 1
+  `;
+  return key;
+}
+
+async function insertSignedPreKey(
+  sql: Sql,
+  deviceId: number,
+  key: SignedPreKeyInput,
+) {
+  await sql`
+    INSERT INTO chat_device_signed_prekeys
+      (device_id, key_id, public_key, signature, kem_public_key)
+    VALUES (${deviceId}, ${key.keyId}, ${key.publicKey}, ${key.signature}, ${key.kemPublicKey})
+  `;
+}
+
+async function insertOneTimePreKeys(
+  sql: Sql,
+  deviceId: number,
+  keys: OneTimePreKeyInput[],
+) {
+  await sql`
+    INSERT INTO chat_device_one_time_prekeys (device_id, key_id, public_key)
+    SELECT ${deviceId}::int, *
+    FROM unnest(
+      ${keys.map((key) => key.keyId)}::int[],
+      ${keys.map((key) => key.publicKey)}::text[]
+    )
+  `;
+}
+
 async function getOwnedDeviceOrThrow(
   userId: number,
   deviceId: number,
 ): Promise<Device> {
-  const device = await db.query.devices.findFirst({
-    where: and(eq(devices.id, deviceId), eq(devices.userId, userId)),
-  });
+  const [row] = await db<DeviceRow>`
+    SELECT * FROM chat_devices WHERE id = ${deviceId} AND user_id = ${userId}
+  `;
 
-  if (!device) {
+  if (!row) {
     throw new Error("Device not found for authenticated user.");
   }
 
-  return device;
+  return toDevice(row);
 }
 
 export const logInAction = async (
@@ -223,9 +190,7 @@ export const logInAction = async (
     };
 
   try {
-    const existingUser: User | undefined = (await db.query.users.findFirst({
-      where: (users, { eq }) => eq(users.email, email),
-    })) as User | undefined;
+    const existingUser = await findUserByEmail(email);
 
     if (!existingUser) {
       return {
@@ -334,10 +299,11 @@ export const signUpAction = async (
     };
   }
   try {
-    const existingUser = (await db.query.users.findFirst({
-      where: (users, { or, eq }) =>
-        or(eq(users.email, email), eq(users.username, username)),
-    })) as User | undefined;
+    const [existingUser] = await db<Pick<User, "email" | "username">>`
+      SELECT email, username FROM chat_users
+      WHERE email = ${email} OR username = ${username}
+      LIMIT 1
+    `;
 
     if (existingUser) {
       if (existingUser.email === email) {
@@ -355,18 +321,13 @@ export const signUpAction = async (
     }
 
     const hashedPassword = await hashPassword(password);
-    const newUser = {
-      username,
-      email,
-      password_hash: hashedPassword,
-    };
+    const [insertedUser] = await db<{ id: number }>`
+      INSERT INTO chat_users (username, email, password_hash)
+      VALUES (${username}, ${email}, ${hashedPassword})
+      RETURNING id
+    `;
 
-    const insertedUser = await db
-      .insert(users)
-      .values(newUser)
-      .returning({ id: users.id });
-
-    const userId = insertedUser[0]?.id;
+    const userId = insertedUser?.id;
     if (!userId) throw new Error("Failed to retrieve inserted user ID");
 
     await sendEmail({
@@ -439,18 +400,13 @@ export async function verifyOTPAction(formData: FormData) {
       otpValues.push(formData.get(`otp[${i}]`) || "");
     }
     const otpValue = otpValues.join("");
-    const verificationRequest =
-      await db.query.emailVerificationRequests.findFirst({
-        where: and(
-          eq(emailVerificationRequests.userId, user.id),
-          eq(emailVerificationRequests.code, otpValue),
-        ),
-      });
+    const verificationRequest = await findVerificationRequest(
+      user.id,
+      otpValue,
+    );
 
     if (!verificationRequest) {
-      await db
-        .delete(emailVerificationRequests)
-        .where(eq(emailVerificationRequests.userId, user.id));
+      await deleteUserEmailVerificationRequest(user.id);
 
       return {
         success: false,
@@ -459,9 +415,7 @@ export async function verifyOTPAction(formData: FormData) {
     }
 
     if (verificationRequest.expiresAt < new Date()) {
-      await db
-        .delete(emailVerificationRequests)
-        .where(eq(emailVerificationRequests.userId, user.id));
+      await deleteUserEmailVerificationRequest(user.id);
 
       return {
         success: false,
@@ -469,10 +423,8 @@ export async function verifyOTPAction(formData: FormData) {
       };
     }
 
-    await db.update(users).set({ verified: true }).where(eq(users.id, user.id));
-    await db
-      .delete(emailVerificationRequests)
-      .where(eq(emailVerificationRequests.userId, user.id));
+    await db`UPDATE chat_users SET verified = true WHERE id = ${user.id}`;
+    await deleteUserEmailVerificationRequest(user.id);
 
     return {
       success: true,
@@ -539,9 +491,7 @@ export async function forgotPasswordAction(_: any, formData: FormData) {
       message: "Invalid email",
     };
 
-  const existingUser: User | undefined = (await db.query.users.findFirst({
-    where: (users, { eq }) => eq(users.email, email),
-  })) as User | undefined;
+  const existingUser = await findUserByEmail(email);
 
   if (!existingUser)
     return {
@@ -584,9 +534,7 @@ export async function verifyOTPForgotPassword(formData: FormData) {
       };
     }
 
-    const user = await db.query.users.findFirst({
-      where: eq(users.email, userEmail),
-    });
+    const user = await findUserByEmail(userEmail);
 
     if (!user) {
       return {
@@ -602,18 +550,10 @@ export async function verifyOTPForgotPassword(formData: FormData) {
       otpValues.push((formData.get(`otp[${i}]`) as string) || "");
     }
     const otpValue = otpValues.join("");
-    const verificationRequest =
-      await db.query.emailVerificationRequests.findFirst({
-        where: and(
-          eq(emailVerificationRequests.userId, userId),
-          eq(emailVerificationRequests.code, otpValue),
-        ),
-      });
+    const verificationRequest = await findVerificationRequest(userId, otpValue);
 
     if (!verificationRequest) {
-      await db
-        .delete(emailVerificationRequests)
-        .where(eq(emailVerificationRequests.userId, userId));
+      await deleteUserEmailVerificationRequest(userId);
 
       return {
         success: false,
@@ -622,9 +562,7 @@ export async function verifyOTPForgotPassword(formData: FormData) {
     }
 
     if (verificationRequest.expiresAt < new Date()) {
-      await db
-        .delete(emailVerificationRequests)
-        .where(eq(emailVerificationRequests.userId, userId));
+      await deleteUserEmailVerificationRequest(userId);
 
       return {
         success: false,
@@ -632,9 +570,7 @@ export async function verifyOTPForgotPassword(formData: FormData) {
       };
     }
 
-    await db
-      .delete(emailVerificationRequests)
-      .where(eq(emailVerificationRequests.userId, userId));
+    await deleteUserEmailVerificationRequest(userId);
 
     return {
       success: true,
@@ -658,9 +594,7 @@ export async function resendOTPForgotPassword(email: string) {
   }
 
   try {
-    const user = await db.query.users.findFirst({
-      where: eq(users.email, email),
-    });
+    const user = await findUserByEmail(email);
 
     if (!user) {
       return {
@@ -706,9 +640,7 @@ export async function resetPasswordAction(_: any, formData: FormData) {
   }
 
   try {
-    const user = await db.query.users.findFirst({
-      where: eq(users.email, email),
-    });
+    const user = await findUserByEmail(email);
 
     if (!user) {
       return {
@@ -726,12 +658,9 @@ export async function resetPasswordAction(_: any, formData: FormData) {
 
     const hashedPassword = await hashPassword(password);
 
-    await db
-      .update(users)
-      .set({
-        password_hash: hashedPassword,
-      })
-      .where(eq(users.email, email));
+    await db`
+      UPDATE chat_users SET password_hash = ${hashedPassword} WHERE email = ${email}
+    `;
 
     return {
       success: true,
@@ -783,11 +712,9 @@ export const changeUsernameAction = async (
         message: "Not Logged in",
       };
 
-    await db
-      .update(users)
-      .set({ username: username })
-      .where(eq(users.email, user.email))
-      .returning();
+    await db`
+      UPDATE chat_users SET username = ${username} WHERE email = ${user.email}
+    `;
 
     revalidatePath("/");
     revalidatePath("/dashboard");
@@ -826,10 +753,9 @@ export async function uploadFile(fd: FormData) {
       message: uploadedFile.error.message,
     };
   try {
-    await db
-      .update(users)
-      .set({ picture: uploadedFile.data.ufsUrl })
-      .where(eq(users.id, user.id));
+    await db`
+      UPDATE chat_users SET picture = ${uploadedFile.data.ufsUrl} WHERE id = ${user.id}
+    `;
   } catch (e) {
     return {
       success: false,
@@ -871,9 +797,7 @@ export const addFriendAction = async (_: any, formData: FormData) => {
     };
   }
   try {
-    const friend: User | undefined = await db.query.users.findFirst({
-      where: (users, { eq }) => eq(users.email, receiverEmail),
-    });
+    const friend = await findUserByEmail(receiverEmail);
 
     if (!friend) {
       return {
@@ -889,23 +813,13 @@ export const addFriendAction = async (_: any, formData: FormData) => {
       };
     }
 
-    const existingRequest: FriendRequest | undefined =
-      await db.query.friendRequests.findFirst({
-        where: (requests, { and, or }) =>
-          and(
-            or(
-              and(
-                eq(requests.requesterId, user.id),
-                eq(requests.recipientId, friend.id),
-              ),
-              and(
-                eq(requests.requesterId, friend.id),
-                eq(requests.recipientId, user.id),
-              ),
-            ),
-            or(eq(requests.status, "pending"), eq(requests.status, "accepted")),
-          ),
-      });
+    const [existingRequest] = await db<Pick<FriendRequest, "status">>`
+      SELECT status FROM chat_friend_requests
+      WHERE status IN ('pending', 'accepted')
+        AND ((requester_id = ${user.id} AND recipient_id = ${friend.id})
+          OR (requester_id = ${friend.id} AND recipient_id = ${user.id}))
+      LIMIT 1
+    `;
 
     if (existingRequest)
       if (existingRequest.status === "pending") {
@@ -929,13 +843,10 @@ export const addFriendAction = async (_: any, formData: FormData) => {
       senderImage: user.picture,
     });
 
-    const newFriendRequest = {
-      requesterId: user.id,
-      recipientId: friend.id,
-      status: friendReqStatusEnum.enumValues[0],
-    };
-
-    await db.insert(friendRequests).values(newFriendRequest);
+    await db`
+      INSERT INTO chat_friend_requests (requester_id, recipient_id, status)
+      VALUES (${user.id}, ${friend.id}, 'pending')
+    `;
 
     return { success: true, message: "Friend request sent" };
   } catch (_e) {
@@ -951,20 +862,17 @@ export const acceptFriendRequest = async (
 > => {
   try {
     const sessionUser = await requireAuthenticatedUser();
-    const friendRequest: FriendRequest | undefined =
-      await db.query.friendRequests.findFirst({
-        where: (requests, { and, eq }) =>
-          and(
-            eq(requests.requesterId, friendRequestId),
-            eq(requests.recipientId, sessionUser.id),
-            eq(requests.status, "pending"),
-          ),
-      });
+    const [friendRequest] = await db`
+      SELECT id FROM chat_friend_requests
+      WHERE requester_id = ${friendRequestId}
+        AND recipient_id = ${sessionUser.id}
+        AND status = 'pending'
+    `;
     if (!friendRequest) return { error: "Friend Request not found" };
 
     const [friendRequester, user] = await Promise.all([
-      getSafeUserWithDevicesById(friendRequestId),
-      getSafeUserWithDevicesById(sessionUser.id),
+      findUserWithDevices(friendRequestId),
+      findUserWithDevices(sessionUser.id),
     ]);
 
     if (!friendRequester || !user) {
@@ -982,16 +890,12 @@ export const acceptFriendRequest = async (
         "new_friend",
         friendRequester,
       ),
-      db
-        .update(friendRequests)
-        .set({ status: "accepted" })
-        .where(
-          and(
-            eq(friendRequests.requesterId, friendRequestId),
-            eq(friendRequests.recipientId, sessionUser.id),
-            eq(friendRequests.status, "pending"),
-          ),
-        ),
+      db`
+        UPDATE chat_friend_requests SET status = 'accepted'
+        WHERE requester_id = ${friendRequestId}
+          AND recipient_id = ${sessionUser.id}
+          AND status = 'pending'
+      `,
     ]);
 
     return { message: "Friend request accepted" };
@@ -1008,25 +912,17 @@ export const rejectFriendRequest = async (
 > => {
   try {
     const sessionUser = await requireAuthenticatedUser();
-    const friendRequest: FriendRequest | undefined =
-      await db.query.friendRequests.findFirst({
-        where: (requests, { and, eq }) =>
-          and(
-            eq(requests.requesterId, friendRequestId),
-            eq(requests.recipientId, sessionUser.id),
-            eq(requests.status, "pending"),
-          ),
-      });
+    const [friendRequest] = await db`
+      SELECT id FROM chat_friend_requests
+      WHERE requester_id = ${friendRequestId}
+        AND recipient_id = ${sessionUser.id}
+        AND status = 'pending'
+    `;
     if (!friendRequest) return { error: "Friend Request not found" };
-    await db
-      .update(friendRequests)
-      .set({ status: "declined" })
-      .where(
-        and(
-          eq(friendRequests.requesterId, friendRequestId),
-          eq(friendRequests.recipientId, sessionUser.id),
-        ),
-      );
+    await db`
+      UPDATE chat_friend_requests SET status = 'declined'
+      WHERE requester_id = ${friendRequestId} AND recipient_id = ${sessionUser.id}
+    `;
 
     return { message: "Friend request rejected" };
   } catch (e) {
@@ -1084,13 +980,9 @@ export const sendMessageAction = async ({
       return { error: "You can only message accepted contacts." };
     }
 
-    const allAllowedDevices = await db.query.devices.findMany({
-      where: or(eq(devices.userId, sender.id), eq(devices.userId, receiverId)),
-      columns: {
-        id: true,
-        userId: true,
-      },
-    });
+    const allAllowedDevices = await db<{ id: number }>`
+      SELECT id FROM chat_devices WHERE user_id IN (${sender.id}, ${receiverId})
+    `;
 
     const allowedDeviceIds = new Set(
       allAllowedDevices.map((device) => device.id),
@@ -1109,27 +1001,15 @@ export const sendMessageAction = async ({
       return { error: "Message recipients are invalid." };
     }
 
-    const messageData: NewMessage = {
-      senderId: sender.id,
-      recipientId: receiverId,
-      content: serializedPayload,
-      protocolVersion: 2,
-      createdAt: new Date(),
-    };
+    const [messageRow] = await db<MessageRow>`
+      INSERT INTO chat_messages
+        (sender_id, recipient_id, content, protocol_version, created_at)
+      VALUES (${sender.id}, ${receiverId}, ${serializedPayload}, 2, ${new Date()})
+      RETURNING *
+    `;
+    const insertedMessage = toMessage(messageRow);
 
-    const [insertedMessage] = await db
-      .insert(messages)
-      .values(messageData)
-      .returning();
-
-    const receiver = await db.query.users.findFirst({
-      where: eq(users.id, receiverId),
-      columns: {
-        id: true,
-        username: true,
-        picture: true,
-      },
-    });
+    const receiver = await findUserById(receiverId);
 
     if (!receiver) {
       return { error: "Receiver not found." };
@@ -1353,74 +1233,32 @@ export async function publishKeyBundleAction(
       passkeyCertificate = serialized;
     }
 
-    const deviceId = await db.transaction(async (tx) => {
-      const existingDevice = await tx.query.devices.findFirst({
-        where: and(
-          eq(devices.userId, user.id),
-          eq(devices.publicKey, input.devicePublicKey),
-        ),
-        columns: {
-          id: true,
-        },
-      });
+    const deviceId = await db.transaction(async (sql) => {
+      const [device] = await sql<{ id: number }>`
+        INSERT INTO chat_devices AS d
+          (user_id, public_key, identity_signing_public_key, name, passkey_certificate)
+        VALUES (
+          ${user.id},
+          ${input.devicePublicKey},
+          ${input.identitySigningPublicKey},
+          ${input.deviceName},
+          ${passkeyCertificate}
+        )
+        ON CONFLICT (user_id, public_key) DO UPDATE SET
+          identity_signing_public_key = excluded.identity_signing_public_key,
+          name = excluded.name,
+          passkey_certificate = COALESCE(excluded.passkey_certificate, d.passkey_certificate)
+        RETURNING id
+      `;
 
-      const resolvedDeviceId = existingDevice
-        ? existingDevice.id
-        : (
-            await tx
-              .insert(devices)
-              .values({
-                userId: user.id,
-                publicKey: input.devicePublicKey,
-                identitySigningPublicKey: input.identitySigningPublicKey,
-                name: input.deviceName,
-                passkeyCertificate,
-              })
-              .returning({ id: devices.id })
-          )[0]?.id;
+      await sql`
+        UPDATE chat_device_signed_prekeys SET is_active = false WHERE device_id = ${device.id}
+      `;
+      await sql`DELETE FROM chat_device_one_time_prekeys WHERE device_id = ${device.id}`;
+      await insertSignedPreKey(sql, device.id, input.signedPreKey);
+      await insertOneTimePreKeys(sql, device.id, input.oneTimePreKeys);
 
-      if (!resolvedDeviceId) {
-        throw new Error("Failed to create device.");
-      }
-
-      await tx
-        .update(devices)
-        .set({
-          identitySigningPublicKey: input.identitySigningPublicKey,
-          name: input.deviceName,
-          ...(passkeyCertificate ? { passkeyCertificate } : {}),
-        })
-        .where(eq(devices.id, resolvedDeviceId));
-
-      await tx
-        .update(signedPreKeys)
-        .set({ isActive: false })
-        .where(eq(signedPreKeys.deviceId, resolvedDeviceId));
-
-      await tx
-        .delete(oneTimePreKeys)
-        .where(eq(oneTimePreKeys.deviceId, resolvedDeviceId));
-
-      await tx.insert(signedPreKeys).values({
-        deviceId: resolvedDeviceId,
-        keyId: input.signedPreKey.keyId,
-        publicKey: input.signedPreKey.publicKey,
-        signature: input.signedPreKey.signature,
-        kemPublicKey: input.signedPreKey.kemPublicKey,
-        isActive: true,
-      });
-
-      if (input.oneTimePreKeys.length > 0) {
-        await tx.insert(oneTimePreKeys).values(
-          input.oneTimePreKeys.map((key) => ({
-            deviceId: resolvedDeviceId,
-            keyId: key.keyId,
-            publicKey: key.publicKey,
-          })),
-        );
-      }
-
-      return resolvedDeviceId;
+      return device.id;
     });
 
     return {
@@ -1457,23 +1295,17 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
 
   try {
     const user = await requireAuthenticatedUser();
-    const targetDevice = await db.query.devices.findFirst({
-      where: eq(devices.id, targetDeviceId),
-      columns: {
-        id: true,
-        userId: true,
-        publicKey: true,
-        identitySigningPublicKey: true,
-      },
-    });
+    const [targetDevice] = await db<DeviceRow>`
+      SELECT * FROM chat_devices WHERE id = ${targetDeviceId}
+    `;
 
     if (!targetDevice) {
       return { success: false, error: "Target device not found." };
     }
 
     const allowed =
-      targetDevice.userId === user.id ||
-      (await areUsersFriends(user.id, targetDevice.userId));
+      targetDevice.user_id === user.id ||
+      (await areUsersFriends(user.id, targetDevice.user_id));
 
     if (!allowed) {
       return {
@@ -1482,21 +1314,9 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
       };
     }
 
-    const activeSignedPreKey = await db.query.signedPreKeys.findFirst({
-      where: and(
-        eq(signedPreKeys.deviceId, targetDeviceId),
-        eq(signedPreKeys.isActive, true),
-      ),
-      orderBy: (table, { desc }) => [desc(table.createdAt)],
-      columns: {
-        keyId: true,
-        publicKey: true,
-        kemPublicKey: true,
-        signature: true,
-      },
-    });
+    const activeSignedPreKey = await findActiveSignedPreKey(targetDeviceId);
 
-    if (!activeSignedPreKey?.kemPublicKey) {
+    if (!activeSignedPreKey?.kem_public_key) {
       return {
         success: false,
         error:
@@ -1504,7 +1324,7 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
       };
     }
 
-    const deletedOpkResult = await db.execute(sql`
+    const [oneTimePreKey] = await db<{ keyId: number; publicKey: string }>`
       DELETE FROM chat_device_one_time_prekeys
       WHERE id = (
         SELECT id
@@ -1514,18 +1334,19 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
         LIMIT 1
       )
       RETURNING key_id AS "keyId", public_key AS "publicKey"
-    `);
-
-    const oneTimePreKey = deletedOpkResult.rows[0] as
-      | { keyId: number; publicKey: string }
-      | undefined;
+    `;
 
     return {
       success: true,
       bundle: {
-        identityDHKey: targetDevice.publicKey,
-        identitySigningKey: targetDevice.identitySigningPublicKey,
-        signedPreKey: activeSignedPreKey,
+        identityDHKey: targetDevice.public_key,
+        identitySigningKey: targetDevice.identity_signing_public_key,
+        signedPreKey: {
+          keyId: activeSignedPreKey.key_id,
+          publicKey: activeSignedPreKey.public_key,
+          kemPublicKey: activeSignedPreKey.kem_public_key,
+          signature: activeSignedPreKey.signature,
+        },
         ...(oneTimePreKey ? { oneTimePreKey } : {}),
       },
     };
@@ -1550,13 +1371,7 @@ export async function refillOneTimePreKeysAction(
       return { success: false, message: "Invalid one-time pre-key payload." };
     }
 
-    await db.insert(oneTimePreKeys).values(
-      keys.map((key) => ({
-        deviceId,
-        keyId: key.keyId,
-        publicKey: key.publicKey,
-      })),
-    );
+    await insertOneTimePreKeys(db, deviceId, keys);
 
     return { success: true, message: "One-time pre-keys uploaded." };
   } catch (error) {
@@ -1593,25 +1408,12 @@ export async function rotateSignedPreKeyAction(input: {
       return { success: false, message: "Invalid signed pre-key signature." };
     }
 
-    await db.transaction(async (tx) => {
-      await tx
-        .update(signedPreKeys)
-        .set({ isActive: false })
-        .where(
-          and(
-            eq(signedPreKeys.deviceId, input.deviceId),
-            eq(signedPreKeys.isActive, true),
-          ),
-        );
-
-      await tx.insert(signedPreKeys).values({
-        deviceId: input.deviceId,
-        keyId: input.signedPreKey.keyId,
-        publicKey: input.signedPreKey.publicKey,
-        signature: input.signedPreKey.signature,
-        kemPublicKey: input.signedPreKey.kemPublicKey,
-        isActive: true,
-      });
+    await db.transaction(async (sql) => {
+      await sql`
+        UPDATE chat_device_signed_prekeys SET is_active = false
+        WHERE device_id = ${input.deviceId} AND is_active
+      `;
+      await insertSignedPreKey(sql, input.deviceId, input.signedPreKey);
     });
 
     return { success: true, message: "Signed pre-key rotated." };
@@ -1647,26 +1449,13 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
   try {
     const user = await requireAuthenticatedUser();
     const device = await getOwnedDeviceOrThrow(user.id, deviceId);
-    const activeSignedPreKey = await db.query.signedPreKeys.findFirst({
-      where: and(
-        eq(signedPreKeys.deviceId, deviceId),
-        eq(signedPreKeys.isActive, true),
-      ),
-      orderBy: (table, { desc }) => [desc(table.createdAt)],
-      columns: {
-        keyId: true,
-        publicKey: true,
-        kemPublicKey: true,
-        signature: true,
-        createdAt: true,
-      },
-    });
-    const deviceOneTimePreKeys = await db.query.oneTimePreKeys.findMany({
-      where: eq(oneTimePreKeys.deviceId, deviceId),
-      columns: {
-        id: true,
-      },
-    });
+    const activeSignedPreKey = await findActiveSignedPreKey(deviceId);
+
+    const [{ count }] = await db<{ count: number }>`
+      SELECT count(*)::int AS count
+      FROM chat_device_one_time_prekeys
+      WHERE device_id = ${deviceId}
+    `;
 
     return {
       success: true,
@@ -1677,14 +1466,14 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
       },
       activeSignedPreKey: activeSignedPreKey
         ? {
-            keyId: activeSignedPreKey.keyId,
-            publicKey: activeSignedPreKey.publicKey,
-            kemPublicKey: activeSignedPreKey.kemPublicKey,
+            keyId: activeSignedPreKey.key_id,
+            publicKey: activeSignedPreKey.public_key,
+            kemPublicKey: activeSignedPreKey.kem_public_key,
             signature: activeSignedPreKey.signature,
-            createdAt: activeSignedPreKey.createdAt.toISOString(),
+            createdAt: activeSignedPreKey.created_at.toISOString(),
           }
         : null,
-      oneTimePreKeyCount: deviceOneTimePreKeys.length,
+      oneTimePreKeyCount: count,
     };
   } catch (error) {
     return { success: false, error: `Failed to load device state: ${error}` };
@@ -1713,28 +1502,16 @@ export async function getPaginatedMessages(
     throw new Error("You are not allowed to access this chat.");
   }
 
-  const query = db
-    .select()
-    .from(messages)
-    .where(
-      and(
-        or(
-          and(
-            eq(messages.senderId, user.id),
-            eq(messages.recipientId, chatPartnerId),
-          ),
-          and(
-            eq(messages.senderId, chatPartnerId),
-            eq(messages.recipientId, user.id),
-          ),
-        ),
-        cursor ? lt(messages.createdAt, new Date(cursor)) : undefined,
-      ),
-    )
-    .orderBy(desc(messages.createdAt))
-    .limit(MESSAGES_PER_PAGE);
-
-  const fetchedMessages = await query;
+  const before = cursor ? new Date(cursor) : null;
+  const rows = await db<MessageRow>`
+    SELECT * FROM chat_messages
+    WHERE ((sender_id = ${user.id} AND recipient_id = ${chatPartnerId})
+        OR (sender_id = ${chatPartnerId} AND recipient_id = ${user.id}))
+      AND (${before}::timestamptz IS NULL OR created_at < ${before})
+    ORDER BY created_at DESC
+    LIMIT ${MESSAGES_PER_PAGE}
+  `;
+  const fetchedMessages = rows.map(toMessage);
 
   let nextCursor: string | null = null;
   if (fetchedMessages.length === MESSAGES_PER_PAGE) {
@@ -1759,10 +1536,10 @@ export async function getChatDevicesAction(contactId: number): Promise<{
       return null;
     }
 
-    const rows = await db.query.devices.findMany({
-      where: or(eq(devices.userId, user.id), eq(devices.userId, contactId)),
-    });
-    const current = rows.map(toPublicDevice);
+    const rows = await db<DeviceRow>`
+      SELECT * FROM chat_devices WHERE user_id IN (${user.id}, ${contactId})
+    `;
+    const current = rows.map(toDevice).map(toPublicDevice);
 
     return {
       own: current.filter((device) => device.userId === user.id),
@@ -1786,9 +1563,10 @@ export async function getPasskeySetupAction(): Promise<{
 
   try {
     const user = await requireAuthenticatedUser();
-    const owned = await db.query.devices.findMany({
-      where: eq(devices.userId, user.id),
-    });
+    const rows = await db<DeviceRow>`
+      SELECT * FROM chat_devices WHERE user_id = ${user.id}
+    `;
+    const owned = rows.map(toDevice);
     const keys = owned
       .map((device) => parseCertificate(device.passkeyCertificate))
       .map((certificate) => certificate?.passkeyPublicKey)

@@ -1,4 +1,4 @@
-import type { Device, User } from "./db/schema";
+import type { Device, User } from "./db/rows";
 
 export type SafeUser = Pick<
   User,

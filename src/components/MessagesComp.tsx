@@ -11,7 +11,7 @@ import {
   decryptConversationMessage,
   describeDecryptionFailure,
 } from "@/lib/crypto/client";
-import type { Message } from "@/lib/db/schema";
+import type { Message } from "@/lib/db/rows";
 import type { UserWithDevices } from "@/lib/getFriends";
 import { pusherClient } from "@/lib/pusher-client";
 import { cn, toPusherKey } from "@/lib/utils";
@@ -43,20 +43,15 @@ function ChatMessage({
 }) {
   return (
     <div ref={measureElement} className="chat-message">
-      <div
-        className={cn(
-          "flex items-end space-x-2",
-          isCurrentUser && "justify-end space-x-reverse",
-        )}
-      >
+      <div className={cn("message", isCurrentUser && "message-mine")}>
         <div
-          className={cn("flex-shrink-0", {
-            "order-2": isCurrentUser,
-            "order-1": !isCurrentUser,
-            invisible: hasNxtMessage,
+          className={cn("message-avatar", {
+            "message-second": isCurrentUser,
+            "message-first": !isCurrentUser,
+            "message-follows": hasNxtMessage,
           })}
         >
-          <Avatar className="w-8 h-8">
+          <Avatar className="avatar-sm">
             <AvatarImage
               src={
                 !isCurrentUser ? chatPartner.picture || "" : sessionImg || ""
@@ -71,22 +66,20 @@ function ChatMessage({
         </div>
         <div
           className={cn(
-            "flex flex-col space-y-2 text-base max-w-md",
-            isCurrentUser ? "order-1" : "order-2",
+            "message-body",
+            isCurrentUser ? "message-first" : "message-second",
           )}
         >
           <span
             className={cn(
-              "px-4 py-2 rounded-lg inline-block break-words",
-              isCurrentUser
-                ? "bg-cyan-500 text-white"
-                : "bg-gray-200 text-gray-900",
-              isCurrentUser && !hasNxtMessage && "rounded-br-none",
-              !isCurrentUser && !hasNxtMessage && "rounded-bl-none",
+              "message-bubble",
+              isCurrentUser ? "message-bubble-mine" : "message-bubble-theirs",
+              isCurrentUser && !hasNxtMessage && "message-last-mine",
+              !isCurrentUser && !hasNxtMessage && "message-last-theirs",
             )}
           >
             {message.decryptedContent ?? "..."}{" "}
-            <span className="ml-2 text-xs text-gray-400">
+            <span className="message-time">
               {format(new Date(message.createdAt), "HH:mm")}
             </span>
           </span>
@@ -323,11 +316,7 @@ export const MessagesComp = ({
   }, [chatId, decryptSingleMessage, decryptedMessages.length, virtualizer]);
 
   return (
-    <div
-      ref={parentRef}
-      id="messages"
-      className="flex h-full flex-1 flex-col gap-4 p-3 overflow-y-auto scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch"
-    >
+    <div ref={parentRef} id="messages" className="messages">
       <div
         style={{
           height: `${virtualizer.getTotalSize()}px`,
@@ -336,8 +325,8 @@ export const MessagesComp = ({
         }}
       >
         {isLoadingMore && hasMore && (
-          <div className="flex justify-center my-4">
-            <Loader2 className="w-6 h-6 animate-spin" />
+          <div className="messages-loading-inline">
+            <Loader2 className="icon-spin-lg" />
           </div>
         )}
         {virtualizer.getVirtualItems().map((virtualRow) => {

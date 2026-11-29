@@ -1,11 +1,7 @@
-import { eq } from "drizzle-orm";
 import { createTransport } from "nodemailer";
 import { appConfig } from "./config";
 import { db } from "./db";
-import {
-  type EmailVerificationRequest,
-  emailVerificationRequests,
-} from "./db/schema";
+import type { EmailVerificationRequest } from "./db/rows";
 import { generateRandomOTP } from "./otp";
 
 export const createEmailVerificationRequest = async (
@@ -16,18 +12,14 @@ export const createEmailVerificationRequest = async (
 
   const code: string = generateRandomOTP();
   const expiresAt = new Date(Date.now() + 1000 * 60 * 10);
-  const rea = await db
-    .insert(emailVerificationRequests)
-    .values({
-      userId,
-      email,
-      code,
-      expiresAt: new Date(expiresAt),
-    })
-    .returning({ id: emailVerificationRequests.id });
+  const [rea] = await db<{ id: number }>`
+    INSERT INTO chat_email_verification_request (user_id, email, code, expires_at)
+    VALUES (${userId}, ${email}, ${code}, ${expiresAt})
+    RETURNING id
+  `;
 
   const request: EmailVerificationRequest = {
-    id: rea[0].id,
+    id: rea.id,
     userId,
     code,
     email,
@@ -37,9 +29,7 @@ export const createEmailVerificationRequest = async (
 };
 
 export const deleteUserEmailVerificationRequest = async (userId: number) => {
-  await db
-    .delete(emailVerificationRequests)
-    .where(eq(emailVerificationRequests.userId, userId));
+  await db`DELETE FROM chat_email_verification_request WHERE user_id = ${userId}`;
 };
 
 export const sendVerificationEmail = async (email: string, code: string) => {
