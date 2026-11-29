@@ -1,0 +1,230 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encodeBase64 } from "../src/encoding";
+import { messageDigest, openEnvelope, sealEnvelope } from "../src/envelope";
+import {
+  generateEd25519KeyPair,
+  generateX25519KeyPair,
+} from "../src/primitives";
+import type { PublicDeviceInfo } from "../src/types";
+
+const device = (id: number, userId: number): PublicDeviceInfo => ({
+  id,
+  userId,
+  name: `d${id}`,
+  publicKey: encodeBase64(generateX25519KeyPair().publicKey),
+  identitySigningPublicKey: encodeBase64(generateEd25519KeyPair().publicKey),
+});
+
+async function load() {
+  return {
+    ratchet: await import("../src/double-ratchet"),
+    trust: await import("../src/trust-store"),
+    safety: await import("../src/safety-number"),
+    sessions: (await import("../src/session-store")).sessionStore,
+    passkey: await import("../src/passkey"),
+  };
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  globalThis.indexedDB = new IDBFactory();
+});
+
+describe("ratchet", () => {
+  it("handles reordering, replay and tampering", async () => {
+    const { ratchet } = await load();
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const pair = generateX25519KeyPair();
+    const binding = {
+      associatedData: new Uint8Array(64),
+      remoteIdentityDHKey: new Uint8Array(32),
+      handshakeEphemeralKey: new Uint8Array(32),
+    };
+    let a = ratchet.initRatchetAsInitiator(secret, pair.publicKey, 2, binding);
+    let b = ratchet.initRatchetAsResponder(secret, pair, 1, binding);
+    const sent = [];
+    for (let i = 0; i < 6; i++) {
+      const result = await ratchet.ratchetEncrypt(a, new Uint8Array([i]));
+      a = result.session;
+      sent.push(result.envelope);
+    }
+    for (const i of [5, 0, 3, 1, 4, 2]) {
+      const bad = { ...sent[i], ciphertext: sent[i].ciphertext.slice() };
+      bad.ciphertext[0] ^= 1;
+      await expect(ratchet.ratchetDecrypt(b, bad)).rejects.toThrow();
+      const result = await ratchet.ratchetDecrypt(b, sent[i]);
+      b = result.session;
+      expect(result.plaintext).toEqual(new Uint8Array([i]));
+      await expect(ratchet.ratchetDecrypt(b, sent[i])).rejects.toThrow();
+    }
+  });
+});
+
+describe("envelope", () => {
+  const envelope = { id: "x", from: 1, to: 2, sentAt: 5, body: "héllo" };
+  const message = { senderId: 1, recipientId: 2, clientMessageId: "x" };
+  it("round-trips, padded to 256 bytes", () => {
+    const sealed = sealEnvelope(envelope);
+    expect(sealed.length % 256).toBe(0);
+    expect(openEnvelope(sealed, message)).toEqual({ body: "héllo", sentAt: 5 });
+  });
+  it.each([
+    { ...message, recipientId: 3 },
+    { ...message, senderId: 3 },
+    { ...message, clientMessageId: "y" },
+    { ...message, clientMessageId: null },
+  ])("refuses to be shown as %j", (other) => {
+    expect(() => openEnvelope(sealEnvelope(envelope), other)).toThrow();
+  });
+  it("still reads text from older clients", () => {
+    const old = new TextEncoder().encode("hi");
+    expect(openEnvelope(old, message).body).toBe("hi");
+  });
+});
+
+describe("trust", () => {
+  it("does not trust a device that appears after first use", async () => {
+    const { trust } = await load();
+    const real = device(1, 7);
+    const ghost = device(2, 7);
+    await trust.trustStore.trustOnFirstUse(7, [real]);
+    await trust.trustStore.trustOnFirstUse(7, [real, ghost]);
+    const context = await trust.loadTrustContext();
+    expect(trust.trustStateFor(real, context)).toBe("trusted");
+    expect(trust.trustStateFor(ghost, context)).toBe("new");
+  });
+
+  it("takes a later passkey only from a device it already trusts", async () => {
+    const { trust, passkey } = await load();
+    const { p256 } = await import("@noble/curves/nist.js");
+    const { concat } = await import("../src/primitives");
+    const { decodeBase64 } = await import("../src/encoding");
+    const prefix = decodeBase64("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgA=");
+    const spki = () =>
+      encodeBase64(
+        concat(
+          prefix.slice(0, 26),
+          p256.getPublicKey(p256.utils.randomSecretKey(), false),
+        ),
+      );
+    const make = (id: number) => {
+      const signing = generateEd25519KeyPair();
+      const info = device(id, 7);
+      info.identitySigningPublicKey = encodeBase64(signing.publicKey);
+      const vouched = (key: string) => ({
+        ...info,
+        passkeyCertificate: JSON.stringify(
+          passkey.vouchForPasskey(
+            {
+              userId: 7,
+              identitySigningKey: info.identitySigningPublicKey,
+              identityDHKey: info.publicKey,
+            },
+            signing.privateKey,
+            key,
+          ),
+        ),
+      });
+      return { info, vouched };
+    };
+    const real = make(5);
+    const ghost = make(2);
+    const store = trust.trustStore;
+    await store.trustOnFirstUse(7, [real.info]);
+    await store.trustOnFirstUse(7, [real.info, ghost.vouched(spki())]);
+    let context = await trust.loadTrustContext();
+    expect(context.passkeys.has(7)).toBe(false);
+    expect(context.pins.has(2)).toBe(false);
+
+    const genuine = spki();
+    await store.trustOnFirstUse(7, [real.vouched(genuine)]);
+    context = await trust.loadTrustContext();
+    expect(context.passkeys.get(7)?.publicKey).toBe(genuine);
+  });
+
+  it("gives different safety numbers when a device was injected", async () => {
+    const { trust, safety } = await load();
+    const alice = device(1, 5);
+    const ghost = device(2, 5);
+    const bob = device(3, 8);
+    const context = (own: PublicDeviceInfo, id: number) => ({
+      passkeys: new Map(),
+      pins: new Map(),
+      ownDeviceId: id,
+      ownIdentity: {
+        identitySigningKey: own.identitySigningPublicKey,
+        identityDHKey: own.publicKey,
+      },
+    });
+    const number = (
+      mine: PublicDeviceInfo,
+      other: number,
+      own: PublicDeviceInfo[],
+      contact: PublicDeviceInfo[],
+    ) => {
+      const parties = safety.safetyNumberParties(
+        mine.userId,
+        other,
+        { own, contact },
+        context(mine, mine.id),
+      );
+      return safety.generateSafetyNumber(parties.own, parties.contact);
+    };
+    expect(number(alice, 8, [alice], [bob])).toBe(
+      number(bob, 5, [bob], [alice]),
+    );
+    // The server shows the same invented device to both of them.
+    expect(number(alice, 8, [alice, ghost], [bob])).not.toBe(
+      number(bob, 5, [bob], [alice, ghost]),
+    );
+    void trust;
+  });
+});
+
+describe("local history", () => {
+  const message = { senderId: 1, recipientId: 2, content: "c" };
+  const state = { sessions: [], usedHandshakes: [] };
+  it("shows text only for the message it belongs to", async () => {
+    const { sessions } = await load();
+    const digest = messageDigest(message);
+    const commit = (text: string, d: string) =>
+      sessions.commitDecryption({
+        remoteDeviceId: 9,
+        ownDeviceId: 1,
+        messageId: 123,
+        cached: { plaintext: text, digest: d, sentAt: null },
+        state,
+      });
+    await commit("secret", digest);
+    const other = messageDigest({ ...message, senderId: 99 });
+    expect(await sessions.getCachedMessage(123, 1, other)).toBeNull();
+    await expect(commit("replaced", other)).rejects.toThrow();
+    expect((await sessions.getCachedMessage(123, 1, digest))?.plaintext).toBe(
+      "secret",
+    );
+  });
+
+  it("keeps history from before the upgrade, then binds it", async () => {
+    const { sessions } = await load();
+    const { getCryptoDB } = await import("../src/crypto-store");
+    const db = await getCryptoDB();
+    const tx = db.transaction("message-cache", "readwrite");
+    tx.objectStore("message-cache").put({
+      id: "1:5",
+      messageId: 5,
+      deviceId: 1,
+      plaintext: "old",
+      updatedAt: 0,
+    });
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    const digest = messageDigest(message);
+    expect((await sessions.getCachedMessage(5, 1, digest))?.plaintext).toBe(
+      "old",
+    );
+    expect(await sessions.getCachedMessage(5, 1, "other")).toBeNull();
+  });
+});

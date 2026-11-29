@@ -1,0 +1,30 @@
+{
+  "name": "@chat/api",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && (vite build --watch & node --watch --env-file=../../.env dist/dev.mjs)",
+    "build": "vite build && node scripts/vercel-output.mjs",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chat/core": "workspace:*",
+    "@hono/node-server": "2.1.11",
+    "@neondatabase/serverless": "1.2.2",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "nodemailer": "10.6.1",
+    "pusher": "5.3.4",
+    "uploadthing": "7.7.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@types/node": "26.6.11",
+    "@types/nodemailer": "8.0.2",
+    "fake-indexeddb": "6.2.8",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}
