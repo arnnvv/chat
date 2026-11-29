@@ -36,8 +36,6 @@ import { currentUser, useUser } from "@/session";
 
 import "@/styles.css";
 
-// These guards only decide what to show. The API checks every request itself.
-
 const isTemporaryName = ({ username }: SafeUser) =>
   username.startsWith("google-") || username.startsWith("github-");
 
@@ -47,7 +45,7 @@ const guestsOnly = async (to: string) => {
   if (await currentUser()) throw go(to);
 };
 
-async function member(): Promise<SafeUser> {
+async function member() {
   const user = await currentUser();
   if (!user) throw go("/login");
   if (!user.verified) throw go("/email-verification");

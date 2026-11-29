@@ -50,7 +50,7 @@ function ChatMessage({
         className={cn("flex items-end space-x-2", isCurrentUser && "justify-end space-x-reverse")}
       >
         <div
-          className={cn("flex-shrink-0", {
+          className={cn("shrink-0", {
             "order-2": isCurrentUser,
             "order-1": !isCurrentUser,
             invisible: hasNxtMessage,
@@ -71,7 +71,7 @@ function ChatMessage({
         >
           <span
             className={cn(
-              "inline-block rounded-lg px-4 py-2 break-words",
+              "inline-block rounded-lg px-4 py-2 wrap-break-word",
               isCurrentUser ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
               isCurrentUser && !hasNxtMessage && "rounded-br-none",
               !isCurrentUser && !hasNxtMessage && "rounded-bl-none",
@@ -295,7 +295,7 @@ export const MessagesComp = ({
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
               className={cn(
-                "absolute top-0 left-0 min-h-[75px] w-full",
+                "absolute top-0 left-0 min-h-18.75 w-full",
                 !row.message && "opacity-60",
               )}
               style={{ transform: `translateY(${virtualRow.start}px)` }}

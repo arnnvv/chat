@@ -1,7 +1,7 @@
 import {
   Children,
   cloneElement,
-  type FormEvent,
+  type SubmitEvent,
   isValidElement,
   type ReactNode,
   useState,
@@ -26,7 +26,7 @@ export const UploadFormComponent = ({ children, action }: UploadFormProps) => {
     message: "",
   });
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
 

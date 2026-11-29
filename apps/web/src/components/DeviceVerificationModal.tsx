@@ -179,7 +179,7 @@ export function DeviceVerificationModal({
           the same devices and keys.
         </p>
         <div className="my-4 rounded-md bg-gray-100 p-4 text-center">
-          <div className="font-mono text-lg tracking-wider break-words">
+          <div className="font-mono text-lg tracking-wider wrap-break-word">
             {snapshot.safetyNumber}
           </div>
         </div>

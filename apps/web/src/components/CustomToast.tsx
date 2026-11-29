@@ -14,13 +14,13 @@ const ToastContent = ({
   image: string | null;
 }) => (
   <div className="flex items-center space-x-3">
-    <div className="flex-shrink-0">
+    <div className="shrink-0">
       <Avatar className="h-10 w-10">
         <AvatarImage src={image || ""} alt={`Avatar of ${senderName}`} />
         <AvatarFallback>{senderName.slice(0, 2).toUpperCase()}</AvatarFallback>
       </Avatar>
     </div>
-    <div className="min-w-0 flex-grow">
+    <div className="min-w-0 grow">
       <p className="truncate text-sm font-medium text-gray-900">{senderName}</p>
       <p className="truncate text-sm text-gray-500">{senderMessage}</p>
     </div>
@@ -54,11 +54,11 @@ export const CustomToast = ({
         toast.dismiss(t.id);
       }}
       href={href}
-      className="flex-grow p-4"
+      className="grow p-4"
     >
       <ToastContent senderName={senderName} senderMessage={senderMessage} image={image} />
     </Link>
-    <div className="flex-shrink-0 border-l border-gray-200">
+    <div className="shrink-0 border-l border-gray-200">
       <button
         type="button"
         onMouseDown={() => toast.dismiss(t.id)}

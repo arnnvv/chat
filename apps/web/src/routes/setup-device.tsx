@@ -18,7 +18,7 @@ import { sessionStore } from "@chat/core/session-store";
 import { trustStore } from "@chat/core/trust-store";
 import type { PublicDeviceInfo, SafeUser } from "@chat/core/types";
 import { KeyRound } from "lucide-react";
-import { type FormEvent, useEffect, useState, useTransition } from "react";
+import { type SubmitEvent, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { api } from "@/api";
@@ -186,7 +186,7 @@ export function SetupDevicePage({ user }: { user: SafeUser }) {
     }
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!deviceName.trim()) {
       toast.error("Please enter a name for your device.");

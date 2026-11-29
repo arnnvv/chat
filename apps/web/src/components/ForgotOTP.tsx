@@ -1,4 +1,11 @@
-import { type FormEvent, type KeyboardEvent, useRef, useState, useTransition } from "react";
+import {
+  type InputEvent,
+  type SubmitEvent,
+  type KeyboardEvent,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { toast } from "sonner";
 
 import { resendOTPForgotPassword, verifyOTPForgotPassword } from "@/actions";
@@ -14,7 +21,7 @@ export const ForgotOTP = ({ userEmail }: { userEmail: string }) => {
 
   const inputRefs = useRef<HTMLInputElement[]>([]);
 
-  const handleInput = (e: FormEvent<HTMLInputElement>, index: number) => {
+  const handleInput = (e: InputEvent<HTMLInputElement>, index: number) => {
     const input = e.currentTarget;
     input.value = input.value.toUpperCase();
 
@@ -31,7 +38,7 @@ export const ForgotOTP = ({ userEmail }: { userEmail: string }) => {
     }
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     startTransition(async () => {

@@ -8,7 +8,7 @@ export const SidebarChatList = ({ sessionId }: { sessionId: number }) => {
   const { friends, unseen } = useChat();
 
   return (
-    <ul className="-mx-2 max-h-[25rem] space-y-1 overflow-y-auto">
+    <ul className="-mx-2 max-h-100 space-y-1 overflow-y-auto">
       {[...friends]
         .sort((a, b) => a.username.localeCompare(b.username))
         .map((friend) => {

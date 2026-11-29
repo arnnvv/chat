@@ -29,7 +29,7 @@ function RecentChats({ user }: { user: SafeUser }) {
         <ChevronRight className="h-7 w-7 text-zinc-400" />
       </div>
       <Link href={`/dashboard/chat/${chatIdFor(user.id, friend.id)}`} className="relative sm:flex">
-        <div className="mb-4 flex-shrink-0 sm:mr-4 sm:mb-0">
+        <div className="mb-4 shrink-0 sm:mr-4 sm:mb-0">
           <div className="relative h-6 w-6">
             <Avatar className="h-8 w-8">
               <AvatarImage src={friend?.picture || "/default-avatar.png"} />

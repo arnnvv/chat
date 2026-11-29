@@ -8,7 +8,7 @@ export default defineConfig({
     ssr: true,
     target: "node24",
     minify: false,
-    rollupOptions: {
+    rolldownOptions: {
       input: { vercel: "src/vercel.ts", dev: "src/dev.ts" },
       output: { format: "es", entryFileNames: "[name].mjs" },
     },

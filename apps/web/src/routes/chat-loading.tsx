@@ -6,7 +6,7 @@ export function ChatLoading() {
       <Skeleton className="mb-4" height={40} width={400} />
       <div className="max-h-full w-full flex-1 overflow-y-scroll">
         <div className="flex h-full flex-auto flex-col p-6">
-          <div className="flex h-full flex-auto flex-shrink-0 flex-col rounded-2xl bg-gray-50 p-4">
+          <div className="flex h-full flex-auto shrink-0 flex-col rounded-2xl bg-gray-50 p-4">
             <div className="mb-4 flex h-full flex-col overflow-x-auto">
               <div className="flex h-full flex-col">
                 <div className="grid grid-cols-12 gap-y-2">

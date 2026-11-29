@@ -6,6 +6,7 @@ export default defineConfig({
   options: { typeAware: true },
   ignorePatterns: ["**/dist/**", "**/.vercel/**", ".next/**", "next-env.d.ts"],
   rules: {
+    "typescript/no-deprecated": "error",
     // Parsed JSON and IndexedDB records are typed by assertion throughout.
     "typescript/no-unsafe-type-assertion": "off",
     // Ratchet steps and pages must run one after another.
