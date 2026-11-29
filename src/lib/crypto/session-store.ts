@@ -7,6 +7,7 @@ import {
   RATCHET_SESSION_STORE_NAME,
   SIGNED_PREKEY_STORE_NAME,
   TRUSTED_DEVICE_STORE_NAME,
+  TRUSTED_PASSKEY_STORE_NAME,
 } from "../crypto-store";
 import { decodeBase64, encodeBase64 } from "../encoding";
 import type { RatchetSession } from "./double-ratchet";
@@ -26,6 +27,7 @@ interface IdentityKeyRecord {
 interface SignedPreKeyRecord {
   id: number;
   keyPair: SerializedKeyPair;
+  kemKeyPair?: SerializedKeyPair;
   signature: string;
   createdAt: number;
   isActive: boolean;
@@ -237,6 +239,7 @@ export const sessionStore = {
   saveSignedPreKey: async (
     id: number,
     keyPair: KeyPair,
+    kemKeyPair: KeyPair,
     signature: Uint8Array,
     options?: {
       createdAt?: number;
@@ -249,6 +252,7 @@ export const sessionStore = {
     store.put({
       id,
       keyPair: serializeKeyPair(keyPair),
+      kemKeyPair: serializeKeyPair(kemKeyPair),
       signature: encodeBase64(signature),
       createdAt: options?.createdAt ?? Date.now(),
       isActive: options?.isActive ?? true,
@@ -260,6 +264,7 @@ export const sessionStore = {
     id: number,
   ): Promise<{
     keyPair: KeyPair;
+    kemKeyPair: KeyPair | null;
     signature: Uint8Array;
     createdAt: number;
     isActive: boolean;
@@ -278,6 +283,9 @@ export const sessionStore = {
 
     return {
       keyPair: deserializeKeyPair(record.keyPair),
+      kemKeyPair: record.kemKeyPair
+        ? deserializeKeyPair(record.kemKeyPair)
+        : null,
       signature: decodeBase64(record.signature),
       createdAt: record.createdAt,
       isActive: record.isActive,
@@ -332,6 +340,7 @@ export const sessionStore = {
   getActiveSignedPreKey: async (): Promise<{
     id: number;
     keyPair: KeyPair;
+    kemKeyPair: KeyPair | null;
     signature: Uint8Array;
     createdAt: number;
   } | null> => {
@@ -354,6 +363,9 @@ export const sessionStore = {
     return {
       id: active.id,
       keyPair: deserializeKeyPair(active.keyPair),
+      kemKeyPair: active.kemKeyPair
+        ? deserializeKeyPair(active.kemKeyPair)
+        : null,
       signature: decodeBase64(active.signature),
       createdAt: active.createdAt,
     };
@@ -533,6 +545,7 @@ export const sessionStore = {
       clearStore(RATCHET_SESSION_STORE_NAME),
       clearStore(MESSAGE_CACHE_STORE_NAME),
       clearStore(TRUSTED_DEVICE_STORE_NAME),
+      clearStore(TRUSTED_PASSKEY_STORE_NAME),
     ]);
   },
 };

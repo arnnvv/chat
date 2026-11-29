@@ -68,13 +68,14 @@ export default function ChatInterface({
     Array.from(trust.pins.values()).some(
       (pin) => pin.userId === chatPartner.id && pin.verifiedAt !== null,
     );
+  const contactHasPasskey = trust?.passkeys.has(chatPartner.id) ?? false;
 
   const isVerified =
     contactStates.length > 0 && contactStates.every((s) => s === "verified");
   const hasChangedKeys =
     contactStates.includes("changed") || ownStates.includes("changed");
   const hasNewVerifiedDevice =
-    contactWasVerified && contactStates.includes("new");
+    (contactWasVerified || contactHasPasskey) && contactStates.includes("new");
   const hasUnlinkedOwnDevice = ownStates.includes("new");
 
   let notice: { text: string; urgent: boolean } | null = null;
@@ -90,7 +91,7 @@ export default function ChatInterface({
     };
   } else if (hasNewVerifiedDevice) {
     notice = {
-      text: `${chatPartner.username} added a device since you verified them. It won't get your messages until you review it.`,
+      text: `${chatPartner.username} added a device you haven't approved. It won't get your messages until you review it.`,
       urgent: true,
     };
   } else if (hasUnlinkedOwnDevice) {

@@ -2,7 +2,7 @@
 
 import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import type { UploadFileResult } from "uploadthing/types";
 import {
@@ -12,6 +12,11 @@ import {
   type SessionValidationResult,
   validateSessionToken,
 } from "./lib/auth";
+import {
+  type PasskeyCertificate,
+  parseCertificate,
+  verifyCertificate,
+} from "./lib/crypto/passkey";
 import {
   isRatchetMessagePayload,
   isRatchetRecipientPayload,
@@ -1182,6 +1187,7 @@ export const sendMessageAction = async ({
 type SignedPreKeyInput = {
   keyId: number;
   publicKey: string;
+  kemPublicKey: string;
   signature: string;
 };
 
@@ -1196,6 +1202,7 @@ type PublishKeyBundleInput = {
   deviceName: string;
   signedPreKey: SignedPreKeyInput;
   oneTimePreKeys: OneTimePreKeyInput[];
+  passkeyCertificate?: PasskeyCertificate;
 };
 
 function isNonEmptyString(value: unknown): value is string {
@@ -1217,7 +1224,10 @@ function isValidNumericKeyId(value: unknown): value is number {
 
 /** True if `value` is base64 that decodes to exactly `byteLength` bytes. */
 function isBase64OfLength(value: unknown, byteLength: number) {
-  if (!isNonEmptyString(value) || value.length > 128) {
+  if (
+    !isNonEmptyString(value) ||
+    value.length > Math.ceil(byteLength / 3) * 4
+  ) {
     return false;
   }
   try {
@@ -1245,6 +1255,7 @@ function validateSignedPreKeyInput(value: SignedPreKeyInput) {
     value !== null &&
     isValidNumericKeyId(value.keyId) &&
     isPublicKey(value.publicKey) &&
+    isBase64OfLength(value.kemPublicKey, 1184) &&
     isBase64OfLength(value.signature, 64)
   );
 }
@@ -1260,6 +1271,7 @@ function hasValidPreKeySignature(
       decodeBase64(identitySigningPublicKey),
       decodeBase64(devicePublicKey),
       decodeBase64(signedPreKey.publicKey),
+      decodeBase64(signedPreKey.kemPublicKey),
       decodeBase64(signedPreKey.signature),
     );
   } catch {
@@ -1314,6 +1326,30 @@ export async function publishKeyBundleAction(
       return { success: false, message: "Invalid signed pre-key signature." };
     }
 
+    let passkeyCertificate: string | null = null;
+    if (input.passkeyCertificate) {
+      // Contacts check this themselves; this only refuses to store junk.
+      const origin = (await headers()).get("origin");
+      const serialized = JSON.stringify(input.passkeyCertificate);
+      const certificate = parseCertificate(serialized);
+      if (
+        !origin ||
+        !certificate ||
+        !verifyCertificate(
+          certificate,
+          {
+            userId: user.id,
+            identitySigningKey: input.identitySigningPublicKey,
+            identityDHKey: input.devicePublicKey,
+          },
+          { origin, rpId: new URL(origin).hostname },
+        )
+      ) {
+        return { success: false, message: "Invalid passkey signature." };
+      }
+      passkeyCertificate = serialized;
+    }
+
     const deviceId = await db.transaction(async (tx) => {
       const existingDevice = await tx.query.devices.findFirst({
         where: and(
@@ -1335,6 +1371,7 @@ export async function publishKeyBundleAction(
                 publicKey: input.devicePublicKey,
                 identitySigningPublicKey: input.identitySigningPublicKey,
                 name: input.deviceName,
+                passkeyCertificate,
               })
               .returning({ id: devices.id })
           )[0]?.id;
@@ -1348,6 +1385,7 @@ export async function publishKeyBundleAction(
         .set({
           identitySigningPublicKey: input.identitySigningPublicKey,
           name: input.deviceName,
+          ...(passkeyCertificate ? { passkeyCertificate } : {}),
         })
         .where(eq(devices.id, resolvedDeviceId));
 
@@ -1365,6 +1403,7 @@ export async function publishKeyBundleAction(
         keyId: input.signedPreKey.keyId,
         publicKey: input.signedPreKey.publicKey,
         signature: input.signedPreKey.signature,
+        kemPublicKey: input.signedPreKey.kemPublicKey,
         isActive: true,
       });
 
@@ -1399,7 +1438,12 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
   bundle?: {
     identityDHKey: string;
     identitySigningKey: string;
-    signedPreKey: { keyId: number; publicKey: string; signature: string };
+    signedPreKey: {
+      keyId: number;
+      publicKey: string;
+      kemPublicKey: string;
+      signature: string;
+    };
     oneTimePreKey?: { keyId: number; publicKey: string };
   };
   error?: string;
@@ -1444,14 +1488,16 @@ export async function fetchKeyBundleAction(targetDeviceId: number): Promise<{
       columns: {
         keyId: true,
         publicKey: true,
+        kemPublicKey: true,
         signature: true,
       },
     });
 
-    if (!activeSignedPreKey) {
+    if (!activeSignedPreKey?.kemPublicKey) {
       return {
         success: false,
-        error: "Target device does not have an active signed pre-key.",
+        error:
+          "The other device needs to open the app once to update its keys.",
       };
     }
 
@@ -1560,6 +1606,7 @@ export async function rotateSignedPreKeyAction(input: {
         keyId: input.signedPreKey.keyId,
         publicKey: input.signedPreKey.publicKey,
         signature: input.signedPreKey.signature,
+        kemPublicKey: input.signedPreKey.kemPublicKey,
         isActive: true,
       });
     });
@@ -1583,6 +1630,7 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
   activeSignedPreKey?: {
     keyId: number;
     publicKey: string;
+    kemPublicKey: string;
     signature: string;
     createdAt: string;
   } | null;
@@ -1605,6 +1653,7 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
       columns: {
         keyId: true,
         publicKey: true,
+        kemPublicKey: true,
         signature: true,
         createdAt: true,
       },
@@ -1627,6 +1676,7 @@ export async function getCurrentDeviceStateAction(deviceId: number): Promise<{
         ? {
             keyId: activeSignedPreKey.keyId,
             publicKey: activeSignedPreKey.publicKey,
+            kemPublicKey: activeSignedPreKey.kemPublicKey,
             signature: activeSignedPreKey.signature,
             createdAt: activeSignedPreKey.createdAt.toISOString(),
           }
@@ -1714,6 +1764,37 @@ export async function getChatDevicesAction(contactId: number): Promise<{
     return {
       own: current.filter((device) => device.userId === user.id),
       contact: current.filter((device) => device.userId === contactId),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** What a new device needs in order to be signed by the account's passkey. */
+export async function getPasskeySetupAction(): Promise<{
+  userId: number;
+  username: string;
+  passkeyPublicKeys: string[];
+} | null> {
+  if (!(await globalGETRateLimit())) {
+    return null;
+  }
+
+  try {
+    const user = await requireAuthenticatedUser();
+    const owned = await db.query.devices.findMany({
+      where: eq(devices.userId, user.id),
+      columns: { passkeyCertificate: true },
+    });
+    const keys = owned
+      .map((device) => parseCertificate(device.passkeyCertificate))
+      .map((certificate) => certificate?.passkeyPublicKey)
+      .filter((key): key is string => Boolean(key));
+
+    return {
+      userId: user.id,
+      username: user.username,
+      passkeyPublicKeys: [...new Set(keys)],
     };
   } catch {
     return null;

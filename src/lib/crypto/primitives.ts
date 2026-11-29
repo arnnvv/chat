@@ -2,6 +2,7 @@ import { ed25519, x25519 } from "@noble/curves/ed25519.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 
 export interface KeyPair {
   privateKey: Uint8Array;
@@ -33,6 +34,20 @@ export function generateX25519KeyPair() {
 
 export function x25519DH(privateKey: Uint8Array, publicKey: Uint8Array) {
   return x25519.getSharedSecret(privateKey, publicKey);
+}
+
+/** ML-KEM-768, the post-quantum half of the handshake. */
+export function generateKemKeyPair(): KeyPair {
+  const { publicKey, secretKey } = ml_kem768.keygen();
+  return { publicKey, privateKey: secretKey };
+}
+
+export function kemEncapsulate(publicKey: Uint8Array) {
+  return ml_kem768.encapsulate(publicKey);
+}
+
+export function kemDecapsulate(cipherText: Uint8Array, privateKey: Uint8Array) {
+  return ml_kem768.decapsulate(cipherText, privateKey);
 }
 
 export function generateEd25519KeyPair() {

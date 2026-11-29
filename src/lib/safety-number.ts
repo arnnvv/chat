@@ -1,5 +1,5 @@
 import { sha512 } from "@noble/hashes/sha2.js";
-import { deviceKeys } from "./crypto/trust-store";
+import { certifyingPasskey, deviceKeys, passkeyOf } from "./crypto/trust-store";
 import type { PublicDeviceInfo } from "./safe-user";
 
 const encoder = new TextEncoder();
@@ -37,12 +37,19 @@ export function generateSafetyNumber(
   partyA: SafetyNumberParty,
   partyB: SafetyNumberParty,
 ) {
-  const lines = ["chat/safety-number/v1"];
+  const lines = ["chat/safety-number/v2"];
   for (const party of [partyA, partyB].sort((a, b) => a.userId - b.userId)) {
     lines.push(`user:${party.userId}`);
-    for (const device of capableDevices(party.devices)) {
+    const devices = capableDevices(party.devices);
+    const passkey = passkeyOf(devices);
+    if (passkey) {
+      lines.push(`passkey:${passkey}`);
+    }
+    for (const device of devices) {
       const keys = deviceKeys(device);
-      if (!keys) {
+      // Devices the passkey signed are covered by it, so adding one doesn't
+      // change the number.
+      if (!keys || (passkey && certifyingPasskey(device) === passkey)) {
         continue;
       }
       lines.push(

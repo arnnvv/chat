@@ -39,7 +39,6 @@ export async function createSession(
 export async function validateSessionToken(
   token: string,
 ): Promise<SessionValidationResult> {
-  "use cache";
   const sessionId = encodeHexLowerCase(sha256(new TextEncoder().encode(token)));
   const result = await db
     .select({ user: users, session: sessions })
@@ -62,9 +61,9 @@ export async function validateSessionToken(
   }
   if (
     Date.now() >=
-    session.expiresAt.getTime() - SESSION_REFRESH_THRESHOLD_SECONDS
+    session.expiresAt.getTime() - SESSION_REFRESH_THRESHOLD_SECONDS * 1000
   ) {
-    session.expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS);
+    session.expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
     await db
       .update(sessions)
       .set({

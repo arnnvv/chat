@@ -2,9 +2,15 @@
 
 import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type JSX, useState, useTransition } from "react";
+import {
+  type FormEvent,
+  type JSX,
+  useEffect,
+  useState,
+  useTransition,
+} from "react";
 import { toast } from "sonner";
-import { publishKeyBundleAction } from "@/actions";
+import { getPasskeySetupAction, publishKeyBundleAction } from "@/actions";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,17 +28,129 @@ import {
   signSignedPreKey,
 } from "@/lib/crypto/client";
 import {
+  type CreatedPasskey,
+  certifyDevice,
+  createPasskey,
+  type PasskeyCertificate,
+  passkeysAvailable,
+} from "@/lib/crypto/passkey";
+import {
   generateEd25519KeyPair,
+  generateKemKeyPair,
   generateX25519KeyPair,
+  type KeyPair,
 } from "@/lib/crypto/primitives";
 import { sessionStore } from "@/lib/crypto/session-store";
+import { trustStore } from "@/lib/crypto/trust-store";
 import { cryptoStore } from "@/lib/crypto-store";
 import { encodeBase64 } from "@/lib/encoding";
+
+function describeBrowser() {
+  const agent = navigator.userAgent;
+  const browser =
+    ["Edg", "Firefox", "Chrome", "Safari"].find((n) => agent.includes(n)) ??
+    "Browser";
+  const system =
+    ["iPhone", "iPad", "Android", "Mac", "Windows", "Linux"].find((n) =>
+      agent.includes(n),
+    ) ?? "device";
+  return `${browser === "Edg" ? "Edge" : browser} on ${system}`;
+}
+
+interface PreparedPasskeySetup {
+  account: NonNullable<Awaited<ReturnType<typeof getPasskeySetupAction>>>;
+  signingKeyPair: KeyPair;
+  identityDhKeyPair: KeyPair;
+}
+
+interface CertifiedPasskey {
+  userId: number;
+  certificate: PasskeyCertificate;
+  signingKeyPair: KeyPair;
+  identityDhKeyPair: KeyPair;
+}
+
+function showSetupError(error: unknown) {
+  const message =
+    error instanceof Error ? error.message : "An unknown error occurred.";
+  toast.error(`Device setup failed: ${message}`);
+}
 
 export default function SetupDevicePage() {
   const router = useRouter();
   const [deviceName, setDeviceName] = useState("");
   const [isPending, startTransition] = useTransition();
+
+  // Everything a passkey prompt needs is loaded up front, so the prompt can
+  // open straight from the click.
+  const [prepared, setPrepared] = useState<PreparedPasskeySetup | null>(null);
+  const [created, setCreated] = useState<CreatedPasskey | null>(null);
+
+  useEffect(() => {
+    if (!passkeysAvailable()) {
+      return;
+    }
+    let cancelled = false;
+
+    const prepare = async () => {
+      const [account, existing] = await Promise.all([
+        getPasskeySetupAction(),
+        sessionStore.getIdentityKeys(),
+      ]);
+      if (!cancelled && account) {
+        setPrepared({
+          account,
+          signingKeyPair: existing?.signingKeyPair ?? generateEd25519KeyPair(),
+          identityDhKeyPair: existing?.dhKeyPair ?? generateX25519KeyPair(),
+        });
+      }
+    };
+
+    prepare().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const needsNewPasskey =
+    prepared?.account.passkeyPublicKeys.length === 0 && !created;
+
+  const handlePasskey = () => {
+    if (!prepared) {
+      return;
+    }
+    const { account, signingKeyPair, identityDhKeyPair } = prepared;
+
+    // The prompt is started before the transition, with nothing awaited first.
+    if (needsNewPasskey) {
+      createPasskey(account.userId, account.username)
+        .then((passkey) => {
+          setCreated(passkey);
+          toast.success("Passkey created. Now confirm it to finish.");
+        })
+        .catch(showSetupError);
+      return;
+    }
+
+    certifyDevice({
+      keys: {
+        userId: account.userId,
+        identitySigningKey: encodeBase64(signingKeyPair.publicKey),
+        identityDHKey: encodeBase64(identityDhKeyPair.publicKey),
+      },
+      knownPublicKeys: account.passkeyPublicKeys,
+      created: created ?? undefined,
+    })
+      .then((certificate) =>
+        setUpDevice({
+          userId: account.userId,
+          certificate,
+          signingKeyPair,
+          identityDhKeyPair,
+        }),
+      )
+      .catch(showSetupError);
+  };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -40,22 +158,32 @@ export default function SetupDevicePage() {
       toast.error("Please enter a name for your device.");
       return;
     }
+    setUpDevice();
+  };
 
+  const setUpDevice = (passkey?: CertifiedPasskey) => {
     startTransition(async () => {
       try {
         const existingIdentityKeys = await sessionStore.getIdentityKeys();
         const previousSignedPreKey = await sessionStore.getActiveSignedPreKey();
 
+        // With a passkey, use exactly the keys it signed.
         const signingKeyPair =
-          existingIdentityKeys?.signingKeyPair ?? generateEd25519KeyPair();
+          passkey?.signingKeyPair ??
+          existingIdentityKeys?.signingKeyPair ??
+          generateEd25519KeyPair();
         const identityDhKeyPair =
-          existingIdentityKeys?.dhKeyPair ?? generateX25519KeyPair();
+          passkey?.identityDhKeyPair ??
+          existingIdentityKeys?.dhKeyPair ??
+          generateX25519KeyPair();
         const signedPreKeyId = generateKeyId();
         const signedPreKeyPair = generateX25519KeyPair();
+        const kemKeyPair = generateKemKeyPair();
         const signedPreKeySignature = signSignedPreKey(
           signingKeyPair.privateKey,
           identityDhKeyPair.publicKey,
           signedPreKeyPair.publicKey,
+          kemKeyPair.publicKey,
         );
         const oneTimePreKeys = generateOneTimePreKeyBatch();
 
@@ -66,6 +194,7 @@ export default function SetupDevicePage() {
         await sessionStore.saveSignedPreKey(
           signedPreKeyId,
           signedPreKeyPair,
+          kemKeyPair,
           signedPreKeySignature,
         );
         await sessionStore.replaceOneTimePreKeys(oneTimePreKeys);
@@ -73,10 +202,12 @@ export default function SetupDevicePage() {
         const publishResult = await publishKeyBundleAction({
           devicePublicKey: encodeBase64(identityDhKeyPair.publicKey),
           identitySigningPublicKey: encodeBase64(signingKeyPair.publicKey),
-          deviceName: deviceName.trim(),
+          deviceName: deviceName.trim() || describeBrowser(),
+          passkeyCertificate: passkey?.certificate,
           signedPreKey: {
             keyId: signedPreKeyId,
             publicKey: encodeBase64(signedPreKeyPair.publicKey),
+            kemPublicKey: encodeBase64(kemKeyPair.publicKey),
             signature: encodeBase64(signedPreKeySignature),
           },
           oneTimePreKeys: oneTimePreKeys.map((key) => ({
@@ -92,12 +223,16 @@ export default function SetupDevicePage() {
         }
 
         await cryptoStore.saveDeviceId(String(publishResult.deviceId));
+        if (passkey) {
+          await trustStore.saveOwnPasskey(
+            passkey.userId,
+            passkey.certificate.passkeyPublicKey,
+          );
+        }
         toast.success("Device setup complete.");
         router.push("/dashboard");
       } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : "An unknown error occurred.";
-        toast.error(`Device setup failed: ${errorMessage}`);
+        showSetupError(error);
       }
     });
   };
@@ -118,6 +253,26 @@ export default function SetupDevicePage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {prepared && (
+              <div className="mb-4 space-y-2">
+                <Button
+                  type="button"
+                  className="w-full"
+                  isLoading={isPending}
+                  onClick={handlePasskey}
+                >
+                  {created
+                    ? "Confirm passkey to finish"
+                    : needsNewPasskey
+                      ? "Create a passkey"
+                      : "Set up with your passkey"}
+                </Button>
+                <p className="text-xs text-gray-500">
+                  Recommended: contacts can tell this device is really yours. Or
+                  type a name below to continue without one.
+                </p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="device-name">Device Name</Label>
               <Input
