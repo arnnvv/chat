@@ -1,15 +1,17 @@
 import { decryptConversationMessage, describeDecryptionFailure } from "@chat/core/engine";
 import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
-import type { Friend, Message } from "@chat/core/types";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import type { Friend, Message, SafeUser } from "@chat/core/types";
+import type { JSX } from "@solidjs/web";
+import type { VirtualItem } from "@tanstack/virtual-core";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { toast } from "solid-sonner";
 
 import { api } from "@/api";
-import { useChat } from "@/chat";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
+import { chat } from "@/chat";
+import { Avatar } from "@/components/ui/avatar";
+import { Loader2 } from "@/components/ui/icons";
+import { initial } from "@/lib/utils";
+import { createVirtualizer } from "@/lib/virtualizer";
 
 interface Shown {
   key: string;
@@ -24,67 +26,60 @@ interface Shown {
 /** Rests with the last row, not the padding under it, at the edge. */
 const BOTTOM_PADDING = 24;
 
-function formatTime({ time }: Shown) {
+function formatTime(time: number) {
   const date = new Date(time);
   return [date.getHours(), date.getMinutes()]
     .map((part) => String(part).padStart(2, "0"))
     .join(":");
 }
 
-function ChatMessage({
-  message,
-  isCurrentUser,
-  hasNxtMessage,
-  chatPartner,
-  sessionImg,
-}: {
-  message: Shown;
-  isCurrentUser: boolean;
-  hasNxtMessage: boolean;
-  chatPartner: Friend;
-  sessionImg: string | null | undefined;
+function ChatMessage(props: {
+  row: Shown;
+  /** Whether the one before it is from the same person. */
+  follows: boolean;
+  friend: Friend;
+  sessionUser: SafeUser;
 }) {
   return (
-    <div className="chat-message">
-      <div
-        className={cn("flex items-end space-x-2", isCurrentUser && "justify-end space-x-reverse")}
-      >
+    <div class="chat-message">
+      <div class={["flex items-end space-x-2", { "justify-end space-x-reverse": props.row.mine }]}>
         <div
-          className={cn("shrink-0", {
-            "order-2": isCurrentUser,
-            "order-1": !isCurrentUser,
-            invisible: hasNxtMessage,
-          })}
+          class={["shrink-0", props.row.mine ? "order-2" : "order-1", { invisible: props.follows }]}
         >
-          <Avatar className="h-8 w-8">
-            <AvatarImage src={!isCurrentUser ? chatPartner.picture || "" : sessionImg || ""} />
-            <AvatarFallback>
-              {chatPartner.username ? chatPartner.username[0] : chatPartner.email[0]}
-            </AvatarFallback>
+          <Avatar
+            class="h-8 w-8"
+            src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
+          >
+            {initial(props.friend)}
           </Avatar>
         </div>
         <div
-          className={cn(
+          class={[
             "flex max-w-md flex-col space-y-2 text-base",
-            isCurrentUser ? "order-1" : "order-2",
-          )}
+            props.row.mine ? "order-1" : "order-2",
+          ]}
         >
           <span
-            className={cn(
+            class={[
               "inline-block rounded-lg px-4 py-2 wrap-break-word",
-              isCurrentUser ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
-              isCurrentUser && !hasNxtMessage && "rounded-br-none",
-              !isCurrentUser && !hasNxtMessage && "rounded-bl-none",
-            )}
+              props.row.mine ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
+              {
+                "rounded-br-none": props.row.mine && !props.follows,
+                "rounded-bl-none": !props.row.mine && !props.follows,
+              },
+            ]}
           >
-            {message.text ?? "..."}{" "}
-            <span className="ml-2 text-xs text-gray-400">{formatTime(message)}</span>
+            {props.row.text ?? "..."}{" "}
+            <span class="ml-2 text-xs text-gray-400">{formatTime(props.row.time)}</span>
           </span>
         </div>
       </div>
     </div>
   );
 }
+
+/** Keyed by what stays the same while a message goes from sending to sent. */
+const keyOf = (message: Message) => message.clientMessageId ?? String(message.id);
 
 function merge(current: Shown[], next: Shown[]) {
   const byId = new Map(current.map((item) => [item.message?.id, item]));
@@ -94,222 +89,228 @@ function merge(current: Shown[], next: Shown[]) {
   return [...byId.values()].sort((a, b) => (a.message?.id ?? 0) - (b.message?.id ?? 0));
 }
 
-/** Keyed by what stays the same while a message goes from sending to sent. */
-const keyOf = (message: Message) => message.clientMessageId ?? String(message.id);
+const fromOutbox = (record: OutboxRecord): Shown => ({
+  key: record.id,
+  message: null,
+  mine: true,
+  text: record.plaintext,
+  time: record.createdAt,
+  failed: false,
+});
 
-export const MessagesComp = ({
-  chatPartner,
-  sessionImg,
-  sessionId,
-  trustVersion,
-}: {
+function VirtualRow(props: {
+  item: VirtualItem;
+  faded: boolean;
+  measure: (element: HTMLElement | null) => void;
+  children: JSX.Element;
+}) {
+  let element!: HTMLDivElement;
+  // Once it is in the document, which a ref is too early for.
+  onSettled(() => {
+    props.measure(element);
+    return () => queueMicrotask(() => props.measure(null));
+  });
+  return (
+    <div
+      ref={element}
+      data-index={props.item.index}
+      class={["absolute top-0 left-0 min-h-18.75 w-full", { "opacity-60": props.faded }]}
+      style={{ transform: `translateY(${props.item.start}px)` }}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+export const MessagesComp = (props: {
+  friend: Friend;
+  sessionUser: SafeUser;
   trustVersion: number;
-  chatPartner: Friend;
-  sessionId: number;
-  sessionImg: string | null | undefined;
 }) => {
-  const { revision } = useChat();
-  const parentRef = useRef<HTMLDivElement>(null);
-  const [items, setItems] = useState<Shown[]>([]);
-  const [pending, setPending] = useState<OutboxRecord[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const loadedRef = useRef<Shown[]>([]);
-  const atBottom = useRef(true);
-  const isFetching = useRef(false);
+  let scroller!: HTMLDivElement;
+  const [items, setItems] = createSignal<Shown[]>([]);
+  const [pending, setPending] = createSignal<OutboxRecord[]>([]);
+  const [hasMore, setHasMore] = createSignal(false);
+  const [isLoadingMore, setIsLoadingMore] = createSignal(false);
+  /** What `items` is about to be: a signal reads as it was until it is flushed. */
+  let loaded: Shown[] = [];
+  let atBottom = true;
+  let isFetching = false;
   /** Distance from the end, while older messages are added above. */
-  const anchor = useRef<number | null>(null);
+  let anchor: number | null = null;
 
-  const decrypt = useCallback(
-    (messages: Message[]) =>
-      Promise.all(
-        messages.map(async (message): Promise<Shown> => {
-          const base = {
-            key: keyOf(message),
-            message,
-            mine: message.senderId === sessionId,
+  const decrypt = (messages: Message[], currentUserId: number, contactId: number) =>
+    Promise.all(
+      messages.map(async (message): Promise<Shown> => {
+        const base = { key: keyOf(message), message, mine: message.senderId === currentUserId };
+        try {
+          const opened = await decryptConversationMessage({ message, currentUserId, contactId });
+          return {
+            ...base,
+            text: opened.plaintext,
+            time: opened.sentAt ?? Date.parse(message.createdAt),
+            failed: false,
           };
-          try {
-            const opened = await decryptConversationMessage({
-              message,
-              currentUserId: sessionId,
-              contactId: chatPartner.id,
-            });
-            return {
-              ...base,
-              text: opened.plaintext,
-              time: opened.sentAt ?? Date.parse(message.createdAt),
-              failed: false,
-            };
-          } catch (error) {
-            return {
-              ...base,
-              text: describeDecryptionFailure(error),
-              time: Date.parse(message.createdAt),
-              failed: true,
-            };
+        } catch (error) {
+          return {
+            ...base,
+            text: describeDecryptionFailure(error),
+            time: Date.parse(message.createdAt),
+            failed: true,
+          };
+        }
+      }),
+    );
+
+  const commit = (next: Shown[]) => {
+    loaded = merge(loaded, next);
+    setItems(loaded);
+  };
+
+  createEffect(
+    () => ({
+      revision: chat.revision,
+      trustVersion: props.trustVersion,
+      contactId: props.friend.id,
+      userId: props.sessionUser.id,
+    }),
+    ({ revision, contactId, userId }) => {
+      // Wait for the first sync, which decrypts everything in order.
+      if (revision === 0) {
+        return undefined;
+      }
+      let cancelled = false;
+
+      const load = async () => {
+        try {
+          const newest = loaded.at(-1)?.message?.id ?? 0;
+          const isFirst = newest === 0;
+          let page = await api.messages(contactId);
+          const firstPageHasMore = page.hasMore;
+          const fetched = [...page.messages];
+          // Catch up without leaving a hole, however long we were away.
+          // oxlint-disable-next-line no-unmodified-loop-condition
+          while (!isFirst && page.hasMore && page.messages[0].id > newest) {
+            page = await api.messages(contactId, page.messages[0].id);
+            fetched.unshift(...page.messages);
           }
-        }),
-      ),
-    [chatPartner.id, sessionId],
+          // Failed messages are retried: the devices may be trusted by now.
+          const failed = loaded.flatMap((item) =>
+            item.failed && item.message ? [item.message] : [],
+          );
+          const shown = await decrypt([...failed, ...fetched], userId, contactId);
+          const outbox = await sessionStore.listOutbox();
+          if (!cancelled) {
+            commit(shown);
+            setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+            if (isFirst) {
+              setHasMore(firstPageHasMore);
+            }
+          }
+        } catch {
+          const outbox = await sessionStore.listOutbox().catch(() => []);
+          if (!cancelled) {
+            setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+          }
+        }
+      };
+
+      void load();
+      return () => {
+        cancelled = true;
+      };
+    },
   );
 
-  const commit = useCallback((next: Shown[]) => {
-    loadedRef.current = merge(loadedRef.current, next);
-    setItems(loadedRef.current);
-  }, []);
-
-  useEffect(() => {
-    void trustVersion;
-    // Wait for the first sync, which decrypts everything in order.
-    if (revision === 0) {
-      return undefined;
-    }
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const newest = loadedRef.current.at(-1)?.message?.id ?? 0;
-        const isFirst = newest === 0;
-        let page = await api.messages(chatPartner.id);
-        const firstPageHasMore = page.hasMore;
-        const fetched = [...page.messages];
-        // Catch up without leaving a hole, however long we were away.
-        // oxlint-disable-next-line no-unmodified-loop-condition
-        while (!isFirst && page.hasMore && page.messages[0].id > newest) {
-          page = await api.messages(chatPartner.id, page.messages[0].id);
-          fetched.unshift(...page.messages);
-        }
-        // Failed messages are retried: the devices may be trusted by now.
-        const failed = loadedRef.current.flatMap((item) =>
-          item.failed && item.message ? [item.message] : [],
-        );
-        const shown = await decrypt([...failed, ...fetched]);
-        const outbox = await sessionStore.listOutbox();
-        if (!cancelled) {
-          commit(shown);
-          setPending(outbox.filter(({ input }) => input.receiverId === chatPartner.id));
-          if (isFirst) {
-            setHasMore(firstPageHasMore);
-          }
-        }
-      } catch {
-        const outbox = await sessionStore.listOutbox().catch(() => []);
-        if (!cancelled) {
-          setPending(outbox.filter(({ input }) => input.receiverId === chatPartner.id));
-        }
-      }
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [chatPartner.id, commit, decrypt, revision, trustVersion]);
-
   const fetchPrevious = async () => {
-    const oldest = loadedRef.current[0]?.message?.id;
-    if (isFetching.current || !hasMore || !oldest) {
+    const oldest = loaded[0]?.message?.id;
+    if (isFetching || !hasMore() || !oldest) {
       return;
     }
-    isFetching.current = true;
+    const contactId = props.friend.id;
+    const userId = props.sessionUser.id;
+    isFetching = true;
     setIsLoadingMore(true);
     try {
-      const page = await api.messages(chatPartner.id, oldest);
-      const shown = await decrypt(page.messages);
-      const element = parentRef.current;
-      anchor.current = element ? element.scrollHeight - element.scrollTop : null;
+      const page = await api.messages(contactId, oldest);
+      const shown = await decrypt(page.messages, userId, contactId);
+      anchor = scroller.scrollHeight - scroller.scrollTop;
       commit(shown);
       setHasMore(page.hasMore);
     } catch {
       toast.error("Failed to load older messages.");
     } finally {
-      isFetching.current = false;
+      isFetching = false;
       setIsLoadingMore(false);
     }
   };
 
-  const sentKeys = new Set(items.map((item) => item.key));
-  const rows: Shown[] = [
-    ...items,
-    ...pending
-      .filter(({ id }) => !sentKeys.has(id))
-      .map((record): Shown => ({
-        key: record.id,
-        message: null,
-        mine: true,
-        text: record.plaintext,
-        time: record.createdAt,
-        failed: false,
-      })),
-  ];
-
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 75,
-    overscan: 10,
-    getItemKey: (index) => rows[index].key,
+  const rows = createMemo(() => {
+    const sent = new Set(items().map((item) => item.key));
+    return [
+      ...items(),
+      ...pending()
+        .filter(({ id }) => !sent.has(id))
+        .map(fromOutbox),
+    ];
   });
-  const totalSize = virtualizer.getTotalSize();
+
+  const { virtual, measure } = createVirtualizer(() => {
+    const current = rows();
+    return {
+      count: current.length,
+      getScrollElement: () => scroller,
+      estimateSize: () => 75,
+      overscan: 10,
+      getItemKey: (index) => current[index].key,
+    };
+  });
 
   // Also runs as rows are measured, which changes the total height.
-  useLayoutEffect(() => {
-    void rows.length;
-    void totalSize;
-    const element = parentRef.current;
-    if (!element) {
-      return;
+  const totalSize = createMemo(() => virtual().totalSize);
+  createEffect(totalSize, () => {
+    if (anchor !== null) {
+      scroller.scrollTop = scroller.scrollHeight - anchor;
+      anchor = null;
+    } else if (atBottom) {
+      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - BOTTOM_PADDING;
     }
-    if (anchor.current !== null) {
-      element.scrollTop = element.scrollHeight - anchor.current;
-      anchor.current = null;
-    } else if (atBottom.current) {
-      element.scrollTop = element.scrollHeight - element.clientHeight - BOTTOM_PADDING;
-    }
-  }, [rows.length, totalSize]);
+  });
 
   return (
     <div
-      ref={parentRef}
+      ref={scroller}
       id="messages"
-      className="scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch flex h-full flex-1 flex-col gap-4 overflow-y-auto p-3 [overflow-anchor:none]"
-      onScroll={({ currentTarget: element }) => {
-        atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
-        if (element.scrollTop < 200) {
+      class="scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch flex h-full flex-1 flex-col gap-4 overflow-y-auto p-3 [overflow-anchor:none]"
+      onScroll={() => {
+        atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+        if (scroller.scrollTop < 200) {
           void fetchPrevious();
         }
       }}
     >
-      <div className="relative w-full shrink-0" style={{ height: `${totalSize}px` }}>
-        {isLoadingMore && hasMore && (
-          <div className="absolute inset-x-0 top-0 my-4 flex justify-center">
-            <Loader2 className="h-6 w-6 animate-spin" />
+      <div class="relative w-full shrink-0" style={{ height: `${totalSize()}px` }}>
+        <Show when={isLoadingMore() && hasMore()}>
+          <div class="absolute inset-x-0 top-0 my-4 flex justify-center">
+            <Loader2 class="h-6 w-6 animate-spin" />
           </div>
-        )}
-        {virtualizer.getVirtualItems().map((virtualRow) => {
-          const row = rows[virtualRow.index];
-          return (
-            <div
-              key={row.key}
-              data-index={virtualRow.index}
-              ref={virtualizer.measureElement}
-              className={cn(
-                "absolute top-0 left-0 min-h-18.75 w-full",
-                !row.message && "opacity-60",
+        </Show>
+        <For each={virtual().items} keyed={(item) => item.key}>
+          {(item) => (
+            <Show when={rows()[item().index]}>
+              {(row) => (
+                <VirtualRow item={item()} faded={row().message === null} measure={measure}>
+                  <ChatMessage
+                    row={row()}
+                    follows={rows()[item().index - 1]?.mine === row().mine}
+                    friend={props.friend}
+                    sessionUser={props.sessionUser}
+                  />
+                </VirtualRow>
               )}
-              style={{ transform: `translateY(${virtualRow.start}px)` }}
-            >
-              <ChatMessage
-                message={row}
-                isCurrentUser={row.mine}
-                hasNxtMessage={rows[virtualRow.index - 1]?.mine === row.mine}
-                chatPartner={chatPartner}
-                sessionImg={sessionImg}
-              />
-            </div>
-          );
-        })}
+            </Show>
+          )}
+        </For>
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
+import type { ComponentProps } from "@solidjs/web";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Loader2 } from "lucide-react";
-import { type ButtonHTMLAttributes, type ForwardedRef, forwardRef } from "react";
+import { omit, Show } from "solid-js";
 
+import { Loader2 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -30,30 +31,25 @@ const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
-  isLoading?: boolean;
+type ButtonProps = Omit<ComponentProps<"button">, "class" | "disabled"> &
+  VariantProps<typeof buttonVariants> & {
+    class?: string;
+    disabled?: boolean;
+    isLoading?: boolean;
+  };
+
+export function Button(props: ButtonProps) {
+  const rest = omit(props, "class", "variant", "size", "isLoading", "disabled", "children");
+  return (
+    <button
+      {...rest}
+      disabled={props.disabled ?? props.isLoading}
+      class={cn(buttonVariants({ variant: props.variant, size: props.size }), props.class)}
+    >
+      <Show when={props.isLoading}>
+        <Loader2 class="mr-2 h-4 w-4 animate-spin" />
+      </Show>
+      {props.children}
+    </button>
+  );
 }
-
-const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    { className, variant, size, isLoading, children, ...props }: ButtonProps,
-    ref: ForwardedRef<HTMLButtonElement>,
-  ) => {
-    return (
-      <button
-        disabled={isLoading}
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      >
-        {" "}
-        {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-        {children}
-      </button>
-    );
-  },
-);
-Button.displayName = "Button";
-
-export { Button, buttonVariants };

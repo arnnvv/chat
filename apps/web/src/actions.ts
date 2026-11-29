@@ -1,7 +1,14 @@
+import { query } from "@solidjs/router";
+import { redirect } from "@solidjs/web";
+
 import { api } from "@/api";
 import { refreshFriends } from "@/chat";
-import type { ActionResult } from "@/lib/formComtrol";
-import { forgetUser } from "@/session";
+import { currentUser, refreshUser } from "@/session";
+
+export interface ActionResult {
+  success: boolean;
+  message: string;
+}
 
 // These tell the forms what happened. The API makes every decision itself.
 
@@ -23,21 +30,21 @@ async function attempt(task: () => Promise<{ message: string }>): Promise<Action
 
 async function attemptAsUser(task: () => Promise<{ message: string }>) {
   const result = await attempt(task);
-  forgetUser();
+  refreshUser();
   return result;
 }
 
-export const logInAction = (_: unknown, form: FormData) =>
+export const logInAction = (form: FormData) =>
   attemptAsUser(() => api.login(text(form, "email"), text(form, "password")));
 
-export const signUpAction = (_: unknown, form: FormData) =>
+export const signUpAction = (form: FormData) =>
   attemptAsUser(() =>
     api.signup(text(form, "email"), text(form, "username"), text(form, "password")),
   );
 
 export const signOutAction = () => attemptAsUser(api.logout);
 
-export const changeUsernameAction = (_: unknown, form: FormData) =>
+export const changeUsernameAction = (form: FormData) =>
   attemptAsUser(() => api.setUsername(text(form, "username")));
 
 export const uploadFile = (form: FormData) => {
@@ -54,7 +61,7 @@ export const verifyOTPAction = (form: FormData) => attemptAsUser(() => api.verif
 
 export const resendOTPAction = () => attempt(api.resendVerification);
 
-export const forgotPasswordAction = (_: unknown, form: FormData) =>
+export const forgotPasswordAction = (form: FormData) =>
   attempt(() => api.forgotPassword(text(form, "email")));
 
 export const resendOTPForgotPassword = (email: string) => attempt(() => api.resendReset(email));
@@ -62,7 +69,12 @@ export const resendOTPForgotPassword = (email: string) => attempt(() => api.rese
 // Proof that the code was entered. Only ever in memory, never in a URL.
 let reset: { email: string; token: string } | null = null;
 
-export const hasResetFor = (email: string) => reset?.email === email;
+/** Nobody sees the new password page without having entered the code. */
+export const getNewPassword = query(async (email: string): Promise<true> => {
+  if (await currentUser()) throw redirect("/");
+  if (reset?.email !== email) throw redirect("/forgot-password");
+  return true;
+}, "new-password");
 
 export const verifyOTPForgotPassword = (form: FormData) =>
   attempt(async () => {
@@ -72,7 +84,7 @@ export const verifyOTPForgotPassword = (form: FormData) =>
     return { message };
   });
 
-export const resetPasswordAction = (_: unknown, form: FormData) =>
+export const resetPasswordAction = (form: FormData) =>
   attempt(async () => {
     if (text(form, "password") !== text(form, "confirmPassword")) {
       throw new Error("Passwords don't match");
@@ -85,7 +97,7 @@ export const resetPasswordAction = (_: unknown, form: FormData) =>
     return result;
   });
 
-export const addFriendAction = (_: unknown, form: FormData) =>
+export const addFriendAction = (form: FormData) =>
   attempt(() => api.addFriend(text(form, "friend-email")));
 
 async function answer(id: number, value: "accept" | "reject") {

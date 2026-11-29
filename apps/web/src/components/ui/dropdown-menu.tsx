@@ -1,44 +1,32 @@
-import { Content, Item, Portal, Root, Trigger } from "@radix-ui/react-dropdown-menu";
-import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef } from "react";
+import { DropdownMenu as Menu } from "@kobalte/core/dropdown-menu";
+import type { JSX } from "@solidjs/web";
 
 import { cn } from "@/lib/utils";
 
-export const DropdownMenu = Root;
-export const DropdownMenuTrigger = Trigger;
+export const DropdownMenu = (props: { children: JSX.Element }) => (
+  <Menu placement="bottom-end" gutter={4}>
+    {props.children}
+  </Menu>
+);
 
-export const DropdownMenuContent = forwardRef<
-  ComponentRef<typeof Content>,
-  ComponentPropsWithoutRef<typeof Content>
->(({ className, sideOffset = 4, ...props }, ref) => (
-  <Portal>
-    <Content
-      ref={ref}
-      sideOffset={sideOffset}
-      className={cn(
-        "z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md",
-        "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
-        className,
+export const DropdownMenuTrigger = Menu.Trigger;
+
+export const DropdownMenuContent = (props: { class?: string; children: JSX.Element }) => (
+  <Menu.Portal>
+    <Menu.Content
+      class={cn(
+        "z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none",
+        "data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-expanded:animate-in data-expanded:fade-in-0 data-expanded:zoom-in-95",
+        props.class,
       )}
-      {...props}
-    />
-  </Portal>
-));
-DropdownMenuContent.displayName = Content.displayName;
+    >
+      {props.children}
+    </Menu.Content>
+  </Menu.Portal>
+);
 
-export const DropdownMenuItem = forwardRef<
-  ComponentRef<typeof Item>,
-  ComponentPropsWithoutRef<typeof Item> & {
-    inset?: boolean;
-  }
->(({ className, inset, ...props }, ref) => (
-  <Item
-    ref={ref}
-    className={cn(
-      "relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors outline-none select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
-      inset && "pl-8",
-      className,
-    )}
-    {...props}
-  />
-));
-DropdownMenuItem.displayName = Item.displayName;
+export const DropdownMenuItem = (props: { onSelect: () => void; children: JSX.Element }) => (
+  <Menu.Item class="outline-none" onSelect={() => props.onSelect()}>
+    {props.children}
+  </Menu.Item>
+);

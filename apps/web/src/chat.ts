@@ -16,9 +16,10 @@ import {
   type SafeUser,
 } from "@chat/core/types";
 import { isRatchetMessagePayload, parseStoredMessagePayload } from "@chat/core/wire-format";
+import type { JSX } from "@solidjs/web";
 import Pusher from "pusher-js";
-import { createElement, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { createComponent, createStore, reconcile } from "solid-js";
+import { toast } from "solid-sonner";
 
 import { API_ORIGIN, api, transport } from "@/api";
 import { CustomToast } from "@/components/CustomToast";
@@ -36,60 +37,48 @@ export interface ChatState {
   returned: Record<number, string>;
 }
 
-const initial: ChatState = {
+const initial = (): ChatState => ({
   revision: 0,
   loaded: false,
   friends: [],
   requests: [],
   unseen: {},
   returned: {},
-};
+});
 
-let state = initial;
+const [state, setState] = createStore<ChatState>(initial());
+
+/** What the screens show. Changed only in this file. */
+export { state as chat };
+
 let userId = 0;
 let ready = false;
 /** Announced over realtime, but not yet fetched. */
 const announced = new Set<number>();
-const listeners = new Set<() => void>();
-
-function update(change: Partial<ChatState>) {
-  state = { ...state, ...change };
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-export function useChat() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => state,
-  );
-}
-
 const isOpen = (contactId: number) =>
   window.location.pathname.split("/").at(-1)?.split("--").map(Number).includes(contactId) ?? false;
 
 /** Called on navigation. */
 export function clearUnseen() {
-  const entries = Object.entries(state.unseen);
-  const rest = entries.filter(([id]) => !isOpen(Number(id)));
-  if (rest.length !== entries.length) {
-    update({ unseen: Object.fromEntries(rest) });
-  }
+  setState((draft) => {
+    for (const id of Object.keys(draft.unseen).map(Number)) {
+      if (isOpen(id)) delete draft.unseen[id];
+    }
+  });
 }
 
 function showToast(href: string, name: string, text: string, image: string | null) {
-  toast.custom((id) =>
-    createElement(CustomToast, {
-      t: { id },
-      href,
-      senderName: name,
-      senderMessage: text,
-      image,
-    }),
+  // A function, so that the toaster owns what it shows and disposes of it.
+  toast.custom(
+    (id): JSX.Element =>
+      (() =>
+        createComponent(CustomToast, {
+          id,
+          href,
+          senderName: name,
+          senderMessage: text,
+          image,
+        })) as unknown as JSX.Element,
   );
 }
 
@@ -122,20 +111,18 @@ async function announce(message: Message) {
     text,
     contact.picture,
   );
-  update({
-    unseen: {
-      ...state.unseen,
-      [contactId]: (state.unseen[contactId] ?? 0) + 1,
-    },
+  setState((draft) => {
+    draft.unseen[contactId] = (draft.unseen[contactId] ?? 0) + 1;
   });
 }
 
 /** Hands over refused text, once. */
 export function takeReturned(contactId: number) {
-  const { [contactId]: text, ...rest } = state.returned;
-  if (text !== undefined) {
-    update({ returned: rest });
-  }
+  let text: string | undefined;
+  setState((draft) => {
+    text = draft.returned[contactId];
+    delete draft.returned[contactId];
+  });
   return text;
 }
 
@@ -164,11 +151,21 @@ function coalesce(task: () => Promise<void>) {
 export const refreshFriends = coalesce(async () => {
   try {
     const [friends, requests] = await Promise.all([api.friends(), api.friendRequests()]);
-    update({ friends, requests, loaded: true });
+    setState((draft) => {
+      // Keeps the rows of people who are still there.
+      reconcile(friends, "id")(draft.friends);
+      reconcile(requests, "id")(draft.requests);
+      draft.loaded = true;
+    });
   } catch {
     // Kept as it was; the next sync tries again.
   }
 });
+
+const bumpRevision = () =>
+  setState((draft) => {
+    draft.revision += 1;
+  });
 
 export const sync = coalesce(async () => {
   if (!ready) {
@@ -178,12 +175,9 @@ export const sync = coalesce(async () => {
     const { rejected } = await flushOutbox();
     for (const { record, reason } of rejected) {
       const to = record.input.receiverId;
-      const earlier = state.returned[to];
-      update({
-        returned: {
-          ...state.returned,
-          [to]: earlier ? `${earlier}\n${record.plaintext}` : record.plaintext,
-        },
+      setState((draft) => {
+        const earlier = draft.returned[to];
+        draft.returned[to] = earlier ? `${earlier}\n${record.plaintext}` : record.plaintext;
       });
       toast.error(`Failed to send message: ${reason}`, { id: "message-error" });
     }
@@ -193,7 +187,7 @@ export const sync = coalesce(async () => {
         arrived.push(message);
       }
     });
-    update({ revision: state.revision + 1 });
+    bumpRevision();
     if (fresh.length > 0 || arrived.length > 0) {
       await refreshFriends();
     }
@@ -205,7 +199,7 @@ export const sync = coalesce(async () => {
       console.error("Sync:", error);
     }
     // Still let what is stored on this device be shown.
-    update({ revision: state.revision + 1 });
+    bumpRevision();
   }
 });
 
@@ -218,7 +212,7 @@ export function deviceReady() {
 export type DeviceCheck = "ready" | "setup" | "other-account";
 
 /** Whether this browser holds working keys for this account. */
-export async function checkDevice(user: SafeUser): Promise<DeviceCheck> {
+export async function checkDevice(user: Pick<SafeUser, "id">): Promise<DeviceCheck> {
   const [deviceId, identity, preKey, owner] = await Promise.all([
     cryptoStore.getDeviceId(),
     sessionStore.getIdentityKeys(),
@@ -256,11 +250,11 @@ export async function checkDevice(user: SafeUser): Promise<DeviceCheck> {
 configureTransport(transport);
 
 /** Connects this tab. Returns a function that disconnects it. */
-export function startChat(user: SafeUser) {
-  userId = user.id;
+export function startChat(id: number) {
+  userId = id;
   ready = false;
   announced.clear();
-  update(initial);
+  setState(initial);
 
   const pusher = new Pusher(import.meta.env.VITE_PUSHER_KEY, {
     cluster: import.meta.env.VITE_PUSHER_CLUSTER,
@@ -288,7 +282,7 @@ export function startChat(user: SafeUser) {
       },
     },
   });
-  const channel = pusher.subscribe(`private-user__${user.id}`);
+  const channel = pusher.subscribe(`private-user__${id}`);
   // Also fires after a reconnect, which is when messages may have been missed.
   channel.bind("pusher:subscription_succeeded", sync);
   channel.bind("message", (event: { id: number }) => {

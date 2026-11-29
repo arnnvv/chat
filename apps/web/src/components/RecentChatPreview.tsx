@@ -1,72 +1,58 @@
 import { decryptConversationMessage } from "@chat/core/engine";
-import type { Friend, Message, SafeUser } from "@chat/core/types";
-import { Lock } from "lucide-react";
-import { type JSX, useEffect, useState } from "react";
+import type { Friend } from "@chat/core/types";
+import { createEffect, createSignal, Match, Switch, useContext } from "solid-js";
 
-import { useChat } from "@/chat";
+import { chat } from "@/chat";
+import { Lock } from "@/components/ui/icons";
+import { MemberContext } from "@/session";
 
-export const RecentChatPreview = ({
-  lastMessage,
-  sessionUser,
-  friend,
-}: {
-  lastMessage: Message | null;
-  sessionUser: SafeUser;
-  friend: Friend;
-}) => {
-  const { revision } = useChat();
-  const [previewText, setPreviewText] = useState<string | JSX.Element>("Loading message...");
+export const RecentChatPreview = (props: { friend: Friend }) => {
+  const member = useContext(MemberContext);
+  // undefined until it has been tried, null when it can't be read.
+  const [preview, setPreview] = createSignal<string | null | undefined>(undefined);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const decryptPreview = async () => {
-      if (!lastMessage) {
-        setPreviewText("No messages yet.");
-        return;
-      }
+  createEffect(
+    () => ({
+      message: props.friend.lastMessage && { ...props.friend.lastMessage },
+      contactId: props.friend.id,
+      currentUserId: member().id,
       // Not before the first sync: this must not decrypt out of order.
-      if (revision === 0) {
-        return;
-      }
-
-      try {
-        const { plaintext } = await decryptConversationMessage({
-          message: lastMessage,
-          currentUserId: sessionUser.id,
-          contactId: friend.id,
-        });
-
-        if (!cancelled) {
-          setPreviewText(plaintext);
-        }
-      } catch {
-        if (!cancelled) {
-          setPreviewText(
-            <span className="flex items-center gap-1 text-gray-500 italic">
-              <Lock className="h-4 w-4" />
-              Encrypted Message
-            </span>,
-          );
-        }
-      }
-    };
-
-    void decryptPreview();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [friend.id, lastMessage, revision, sessionUser.id]);
-
-  const isFromSelf = lastMessage?.senderId === sessionUser.id;
+      synced: chat.revision > 0 && chat.revision,
+    }),
+    ({ message, contactId, currentUserId, synced }) => {
+      if (!message || !synced) return undefined;
+      let cancelled = false;
+      decryptConversationMessage({ message, currentUserId, contactId }).then(
+        ({ plaintext }) => {
+          if (!cancelled) setPreview(plaintext);
+        },
+        () => {
+          if (!cancelled) setPreview(null);
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
 
   return (
     <div>
-      <h4 className="text-lg font-semibold">{friend.username}</h4>
-      <p className="mt-1 max-w-md truncate">
-        <span className="text-zinc-400">{isFromSelf ? "You: " : ""}</span>
-        {previewText}
+      <h4 class="text-lg font-semibold">{props.friend.username}</h4>
+      <p class="mt-1 max-w-md truncate">
+        <span class="text-zinc-400">
+          {props.friend.lastMessage?.senderId === member().id ? "You: " : ""}
+        </span>
+        <Switch fallback={preview()}>
+          <Match when={!props.friend.lastMessage}>No messages yet.</Match>
+          <Match when={preview() === undefined}>Loading message...</Match>
+          <Match when={preview() === null}>
+            <span class="flex items-center gap-1 text-gray-500 italic">
+              <Lock class="h-4 w-4" />
+              Encrypted Message
+            </span>
+          </Match>
+        </Switch>
       </p>
     </div>
   );

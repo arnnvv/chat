@@ -1,21 +1,25 @@
-import type { SafeUser } from "@chat/core/types";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, Match, Switch, useContext } from "solid-js";
 
 import { checkDevice, deviceReady } from "@/chat";
 import { OtherAccount } from "@/components/OtherAccount";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { useRouter } from "@/lib/navigation";
+import { MemberContext } from "@/session";
 
-export function DeviceSetupCheck({ user, children }: { user: SafeUser; children: ReactNode }) {
-  const router = useRouter();
-  const [state, setState] = useState<"checking" | "ready" | "failed" | "other-account">("checking");
+export function DeviceSetupCheck(props: { children: JSX.Element }) {
+  const navigate = useNavigate();
+  const member = useContext(MemberContext);
+  const [state, setState] = createSignal<"checking" | "ready" | "failed" | "other-account">(
+    "checking",
+  );
 
-  const check = useCallback(async () => {
+  const check = async (id: number) => {
     try {
-      const result = await checkDevice(user);
+      const result = await checkDevice({ id });
       if (result === "setup") {
-        router.replace("/setup-device");
+        navigate("/setup-device", { replace: true });
         return;
       }
       if (result === "ready") {
@@ -26,28 +30,32 @@ export function DeviceSetupCheck({ user, children }: { user: SafeUser; children:
       // A network problem must not send anyone through setup again.
       setState("failed");
     }
-  }, [router, user]);
-  useEffect(() => {
-    void check();
-  }, [check]);
+  };
+  createEffect(
+    createMemo(() => member().id),
+    (id) => {
+      void check(id);
+    },
+  );
+  const retry = () => void check(member().id);
 
-  switch (state) {
-    case "checking":
-      return (
-        <div className="flex h-full w-full items-center justify-center">
+  return (
+    <Switch>
+      <Match when={state() === "checking"}>
+        <div class="flex h-full w-full items-center justify-center">
           <Spinner />
         </div>
-      );
-    case "failed":
-      return (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-4">
+      </Match>
+      <Match when={state() === "failed"}>
+        <div class="flex h-full w-full flex-col items-center justify-center gap-4">
           <p>Couldn't open your encrypted data.</p>
-          <Button onClick={check}>Try again</Button>
+          <Button onClick={retry}>Try again</Button>
         </div>
-      );
-    case "other-account":
-      return <OtherAccount onDone={check} />;
-    default:
-      return <>{children}</>;
-  }
+      </Match>
+      <Match when={state() === "other-account"}>
+        <OtherAccount onDone={retry} />
+      </Match>
+      <Match when={state() === "ready"}>{props.children}</Match>
+    </Switch>
+  );
 }

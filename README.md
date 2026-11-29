@@ -4,7 +4,7 @@ End-to-end encrypted chat for the web.
 
 | Path            | What it is                                                       |
 | --------------- | ---------------------------------------------------------------- |
-| `apps/web`      | Vite + React + TanStack Router. Static files.                    |
+| `apps/web`      | Vite + Solid 2 + Solid Router. Static files.                     |
 | `apps/api`      | Hono + Drizzle + Postgres. Accounts, ciphertext and public keys. |
 | `packages/core` | Crypto, trust, sync and outbox. No framework.                    |
 

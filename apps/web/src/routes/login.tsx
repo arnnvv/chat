@@ -1,28 +1,27 @@
 import { logInAction } from "@/actions";
 import { API_ORIGIN } from "@/api";
-import { AuthFormComponent } from "@/components/AuthFormComponent";
+import { ActionForm } from "@/components/ActionForm";
 import { Github } from "@/components/Github";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/seperator";
-import { Link } from "@/lib/navigation";
 
 function LoginForm() {
   return (
-    <Card className="w-full max-w-md border-none bg-gray-100 shadow-none">
-      <CardHeader className="space-y-2 pb-6">
-        <CardTitle className="text-center text-3xl font-bold">Sign In</CardTitle>
-        <p className="text-center text-sm text-muted-foreground">
+    <Card class="w-full max-w-md border-none bg-gray-100 shadow-none">
+      <CardHeader class="space-y-2 pb-6">
+        <CardTitle class="text-center text-3xl font-bold">Sign In</CardTitle>
+        <p class="text-center text-sm text-muted-foreground">
           Enter your email and password to access your account
         </p>
       </CardHeader>
-      <CardContent className="space-y-8">
-        <AuthFormComponent action={logInAction} onSuccessRedirect="/">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm font-medium">
+      <CardContent class="space-y-8">
+        <ActionForm reset action={logInAction} onSuccess={() => "/"}>
+          <div class="space-y-4">
+            <div class="space-y-2">
+              <Label for="email" class="text-sm font-medium">
                 Email
               </Label>
               <Input
@@ -31,20 +30,20 @@ function LoginForm() {
                 placeholder="email@example.com"
                 type="email"
                 required
-                className="w-full rounded-md border px-3 py-2"
+                class="w-full rounded-md border px-3 py-2"
               />
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password" className="text-sm font-medium">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <Label for="password" class="text-sm font-medium">
                   Password
                 </Label>
-                <Link
+                <a
                   href="/forgot-password"
-                  className="text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                  class="text-xs text-blue-600 hover:text-blue-800 hover:underline"
                 >
                   Forgot Password?
-                </Link>
+                </a>
               </div>
               <Input
                 type="password"
@@ -52,38 +51,35 @@ function LoginForm() {
                 id="password"
                 placeholder="********"
                 required
-                className="w-full rounded-md border px-3 py-2"
+                class="w-full rounded-md border px-3 py-2"
               />
             </div>
           </div>
-          <Button type="submit" className="mt-6 w-full bg-black py-2 text-white hover:bg-gray-800">
+          <Button type="submit" class="mt-6 w-full bg-black py-2 text-white hover:bg-gray-800">
             Sign In
           </Button>
-        </AuthFormComponent>
+        </ActionForm>
       </CardContent>
-      <CardFooter className="flex flex-col items-center space-y-6">
-        <p className="text-sm text-muted-foreground">
-          Don&apos;t have an account?{" "}
-          <Link
-            href="/signup"
-            className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
-          >
+      <CardFooter class="flex flex-col items-center space-y-6">
+        <p class="text-sm text-muted-foreground">
+          Don't have an account?{" "}
+          <a href="/signup" class="font-medium text-blue-600 hover:text-blue-800 hover:underline">
             Create one
-          </Link>
+          </a>
         </p>
-        <div className="w-full">
-          <div className="relative py-4">
-            <div className="absolute inset-0 flex items-center">
-              <Separator className="w-full" />
+        <div class="w-full">
+          <div class="relative py-4">
+            <div class="absolute inset-0 flex items-center">
+              <Separator class="w-full" />
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-gray-100 px-2 text-muted-foreground">Or continue with</span>
+            <div class="relative flex justify-center text-xs uppercase">
+              <span class="bg-gray-100 px-2 text-muted-foreground">Or continue with</span>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <a href={`${API_ORIGIN}/login/google`} className="w-full">
-              <Button variant="outline" className="w-full bg-white py-2 hover:bg-gray-100">
-                <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24">
+          <div class="grid grid-cols-2 gap-4">
+            <a href={`${API_ORIGIN}/login/google`} class="w-full">
+              <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
+                <svg class="mr-2 h-5 w-5" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                     fill="#4285F4"
@@ -105,9 +101,9 @@ function LoginForm() {
                 Google
               </Button>
             </a>
-            <a href={`${API_ORIGIN}/login/github`} className="w-full">
-              <Button variant="outline" className="w-full bg-white py-2 hover:bg-gray-100">
-                <Github className="mr-2 h-5 w-5" />
+            <a href={`${API_ORIGIN}/login/github`} class="w-full">
+              <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
+                <Github class="mr-2 h-5 w-5" />
                 GitHub
               </Button>
             </a>
@@ -120,7 +116,7 @@ function LoginForm() {
 
 export function LoginPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+    <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">
       <LoginForm />
     </div>
   );

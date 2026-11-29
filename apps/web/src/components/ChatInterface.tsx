@@ -1,173 +1,193 @@
 import { loadTrustContext, type TrustContext, trustStateFor } from "@chat/core/trust-store";
-import type { ChatDevices, Friend, PublicDeviceInfo, SafeUser } from "@chat/core/types";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import type { ChatDevices, Friend } from "@chat/core/types";
+import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 
 import { transport } from "@/api";
-import { useChat } from "@/chat";
+import { chat } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
 import { DeviceVerificationModal } from "@/components/DeviceVerificationModal";
 import { MessagesComp } from "@/components/MessagesComp";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar } from "@/components/ui/avatar";
+import { ShieldAlert, ShieldCheck } from "@/components/ui/icons";
+import { initial } from "@/lib/utils";
+import { MemberContext } from "@/session";
 
-interface ChatInterfaceProps {
-  chatPartner: Friend;
-  sessionUser: SafeUser;
+interface Security {
+  devices: ChatDevices;
+  devicesLoaded: boolean;
+  trust: TrustContext | null;
 }
 
-export function ChatInterface({ chatPartner, sessionUser }: ChatInterfaceProps) {
-  const [trust, setTrust] = useState<TrustContext | null>(null);
-  const [trustVersion, setTrustVersion] = useState(0);
-  const [showVerificationModal, setShowVerificationModal] = useState(false);
+/** One conversation. Made anew for each friend. */
+export function ChatInterface(props: { friend: Friend }) {
+  const member = useContext(MemberContext);
+  const [security, setSecurity] = createSignal<Security>({
+    devices: { own: [], contact: [] },
+    devicesLoaded: false,
+    trust: null,
+  });
+  const [trustVersion, setTrustVersion] = createSignal(0);
+  const [isReviewing, setIsReviewing] = createSignal(false);
 
-  const { revision } = useChat();
-  const [devices, setDevices] = useState<ChatDevices>({ own: [], contact: [] });
-  const [devicesLoaded, setDevicesLoaded] = useState(false);
-
-  const refreshTrust = useCallback(async () => {
-    const [current, context] = await Promise.all([
-      transport.getChatDevices(chatPartner.id).catch(() => null),
+  const refreshTrustOf = async (contactId: number) => {
+    const [devices, trust] = await Promise.all([
+      transport.getChatDevices(contactId).catch(() => null),
       loadTrustContext(),
     ]);
-    if (current) {
-      setDevices(current);
-      setDevicesLoaded(true);
-    }
-    setTrust(context);
-  }, [chatPartner.id]);
+    setSecurity((current) => ({
+      devices: devices ?? current.devices,
+      devicesLoaded: current.devicesLoaded || devices !== null,
+      trust,
+    }));
+  };
+
+  const refreshTrust = () => refreshTrustOf(props.friend.id);
 
   // Pick up devices added since the page loaded.
-  useEffect(() => {
-    void revision;
-    void refreshTrust();
+  createEffect(
+    () => ({ id: props.friend.id, revision: chat.revision }),
+    ({ id }) => {
+      void refreshTrustOf(id);
+    },
+  );
+  onSettled(() => {
     window.addEventListener("focus", refreshTrust);
     return () => window.removeEventListener("focus", refreshTrust);
-  }, [refreshTrust, revision]);
+  });
 
-  const contactStates = trust
-    ? devices.contact
-        .map((d: PublicDeviceInfo) => trustStateFor(d, trust))
-        .filter((state) => state !== "unsupported")
-    : [];
-  const ownStates = trust ? devices.own.map((d) => trustStateFor(d, trust)) : [];
-  const contactSeenBefore =
-    trust !== null && Array.from(trust.pins.values()).some((pin) => pin.userId === chatPartner.id);
-  const contactHasPasskey = trust?.passkeys.has(chatPartner.id) ?? false;
+  const contactStates = createMemo(() => {
+    const { devices, trust } = security();
+    return trust
+      ? devices.contact
+          .map((device) => trustStateFor(device, trust))
+          .filter((state) => state !== "unsupported")
+      : [];
+  });
+  const ownStates = createMemo(() => {
+    const { devices, trust } = security();
+    return trust ? devices.own.map((device) => trustStateFor(device, trust)) : [];
+  });
+  const isVerified = createMemo(
+    () => contactStates().length > 0 && contactStates().every((state) => state === "verified"),
+  );
+  const wasSeenBefore = createMemo(() => {
+    const { trust } = security();
+    const id = props.friend.id;
+    return (
+      trust !== null &&
+      (trust.passkeys.has(id) || Array.from(trust.pins.values()).some((pin) => pin.userId === id))
+    );
+  });
 
-  const isVerified = contactStates.length > 0 && contactStates.every((s) => s === "verified");
-  const hasChangedKeys = contactStates.includes("changed") || ownStates.includes("changed");
-  const hasNewVerifiedDevice =
-    (contactSeenBefore || contactHasPasskey) && contactStates.includes("new");
-  const hasUnlinkedOwnDevice = ownStates.includes("new");
-
-  let notice: { text: string; urgent: boolean } | null = null;
-  if (trust && devicesLoaded && contactStates.length === 0) {
-    notice = {
-      text: `${chatPartner.username} hasn't set up a device yet. You can message them once they log in and finish device setup.`,
-      urgent: false,
-    };
-  } else if (hasChangedKeys) {
-    notice = {
-      text: "Security keys in this chat changed. Sending may be blocked until you review them.",
-      urgent: true,
-    };
-  } else if (hasNewVerifiedDevice) {
-    notice = {
-      text: `${chatPartner.username} added a device you haven't approved. It won't get your messages until you review it.`,
-      urgent: true,
-    };
-  } else if (hasUnlinkedOwnDevice) {
-    notice = {
-      text: "Your account has another device that won't get copies of your messages until you approve it.",
-      urgent: false,
-    };
-  }
+  const notice = createMemo((): { text: string; urgent: boolean } | null => {
+    const name = props.friend.username;
+    if (security().trust && security().devicesLoaded && contactStates().length === 0) {
+      return {
+        text: `${name} hasn't set up a device yet. You can message them once they log in and finish device setup.`,
+        urgent: false,
+      };
+    }
+    if (contactStates().includes("changed") || ownStates().includes("changed")) {
+      return {
+        text: "Security keys in this chat changed. Sending may be blocked until you review them.",
+        urgent: true,
+      };
+    }
+    if (wasSeenBefore() && contactStates().includes("new")) {
+      return {
+        text: `${name} added a device you haven't approved. It won't get your messages until you review it.`,
+        urgent: true,
+      };
+    }
+    if (ownStates().includes("new")) {
+      return {
+        text: "Your account has another device that won't get copies of your messages until you approve it.",
+        urgent: false,
+      };
+    }
+    return null;
+  });
 
   const handleVerified = async () => {
-    setShowVerificationModal(false);
+    setIsReviewing(false);
     await refreshTrust();
-    setTrustVersion((v) => v + 1);
+    setTrustVersion((version) => version + 1);
   };
 
   const openSecurity = async () => {
     await refreshTrust();
-    setShowVerificationModal(true);
+    setIsReviewing(true);
   };
 
   return (
-    <div className="flex h-full max-h-[calc(100vh-6rem)] flex-1 flex-col justify-between">
-      {showVerificationModal && trust && (
-        <DeviceVerificationModal
-          ownDevices={devices.own}
-          contactDevices={devices.contact}
-          sessionUser={sessionUser}
-          chatPartner={chatPartner}
-          trust={trust}
-          onClose={() => setShowVerificationModal(false)}
-          onVerified={handleVerified}
-          onOwnDeviceApproved={refreshTrust}
-        />
-      )}
+    <div class="flex h-full max-h-[calc(100vh-6rem)] flex-1 flex-col justify-between">
+      <Show when={isReviewing() && security().trust}>
+        {(trust) => (
+          <DeviceVerificationModal
+            devices={security().devices}
+            friend={props.friend}
+            trust={trust()}
+            onClose={() => setIsReviewing(false)}
+            onVerified={() => void handleVerified()}
+            onOwnDeviceApproved={() => void refreshTrust()}
+          />
+        )}
+      </Show>
 
-      <div className="flex justify-between border-b-2 border-gray-200 py-3 sm:items-center">
-        <div className="relative flex items-center space-x-4">
-          <div className="relative">
-            <div className="relative h-8 w-8 sm:h-12 sm:w-12">
-              <Avatar>
-                <AvatarImage src={chatPartner.picture || ""} />
-                <AvatarFallback>
-                  {chatPartner.username ? chatPartner.username[0] : chatPartner.email[0]}
-                </AvatarFallback>
-              </Avatar>
+      <div class="flex justify-between border-b-2 border-gray-200 py-3 sm:items-center">
+        <div class="relative flex items-center space-x-4">
+          <div class="relative">
+            <div class="relative h-8 w-8 sm:h-12 sm:w-12">
+              <Avatar src={props.friend.picture || ""}>{initial(props.friend)}</Avatar>
             </div>
           </div>
-          <div className="flex flex-col leading-tight">
-            <div className="flex items-center text-xl">
-              <span className="mr-3 font-semibold text-gray-700">{chatPartner.username}</span>
+          <div class="flex flex-col leading-tight">
+            <div class="flex items-center text-xl">
+              <span class="mr-3 font-semibold text-gray-700">{props.friend.username}</span>
             </div>
-            <span className="text-sm text-gray-600">{chatPartner.email}</span>
+            <span class="text-sm text-gray-600">{props.friend.email}</span>
           </div>
         </div>
         <button
           type="button"
           onClick={openSecurity}
-          disabled={contactStates.length === 0}
-          className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 disabled:opacity-50"
+          disabled={contactStates().length === 0}
+          class="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 disabled:opacity-50"
         >
-          {isVerified ? (
-            <ShieldCheck className="h-4 w-4 text-green-600" />
-          ) : (
-            <ShieldAlert className="h-4 w-4" />
-          )}
-          {isVerified ? "Verified" : "Security"}
+          <Show when={isVerified()} fallback={<ShieldAlert class="h-4 w-4" />}>
+            <ShieldCheck class="h-4 w-4 text-green-600" />
+          </Show>
+          {isVerified() ? "Verified" : "Security"}
         </button>
       </div>
 
-      {notice && (
-        <div
-          className={
-            notice.urgent
-              ? "border-l-4 border-red-500 bg-red-100 p-3 text-sm text-red-700"
-              : "border-l-4 border-gray-400 bg-gray-100 p-3 text-sm text-gray-700"
-          }
-          role={notice.urgent ? "alert" : "status"}
-        >
-          {notice.text}
-          {contactStates.length > 0 && (
-            <button type="button" onClick={openSecurity} className="ml-1 font-bold underline">
-              Review
-            </button>
-          )}
-        </div>
-      )}
+      <Show when={notice()}>
+        {(current) => (
+          <div
+            class={[
+              "border-l-4 p-3 text-sm",
+              current().urgent
+                ? "border-red-500 bg-red-100 text-red-700"
+                : "border-gray-400 bg-gray-100 text-gray-700",
+            ]}
+            role={current().urgent ? "alert" : "status"}
+          >
+            {current().text}
+            <Show when={contactStates().length > 0}>
+              <button type="button" onClick={openSecurity} class="ml-1 font-bold underline">
+                Review
+              </button>
+            </Show>
+          </div>
+        )}
+      </Show>
 
-      <MessagesComp
-        chatPartner={chatPartner}
-        sessionImg={sessionUser.picture}
-        sessionId={sessionUser.id}
-        trustVersion={trustVersion}
+      <MessagesComp friend={props.friend} sessionUser={member()} trustVersion={trustVersion()} />
+      <ChatInput
+        receiver={props.friend}
+        sessionId={member().id}
+        onSent={() => void refreshTrust()}
       />
-      <ChatInput receiver={chatPartner} sessionId={sessionUser.id} onSent={refreshTrust} />
     </div>
   );
 }

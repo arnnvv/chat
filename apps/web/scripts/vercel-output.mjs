@@ -35,6 +35,7 @@ const csp = [
   "form-action 'none'",
   "frame-ancestors 'none'",
   "require-trusted-types-for 'script'",
+  "trusted-types solid",
 ].join("; ");
 
 const out = new URL("../.vercel/output/", import.meta.url);

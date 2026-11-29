@@ -1,64 +1,48 @@
-import {
-  type AvatarFallbackProps,
-  type AvatarImageProps,
-  type AvatarProps,
-  Fallback,
-  Image,
-  Root,
-} from "@radix-ui/react-avatar";
-import {
-  type ComponentPropsWithoutRef,
-  type ComponentRef,
-  type ForwardedRef,
-  forwardRef,
-  type RefAttributes,
-} from "react";
+import type { ComponentProps, JSX } from "@solidjs/web";
+import { createEffect, createSignal, omit, Show } from "solid-js";
 
 import { cn } from "@/lib/utils";
 
-export const Avatar = forwardRef<ComponentRef<typeof Root>, ComponentPropsWithoutRef<typeof Root>>(
-  (
-    { className, ...props }: Omit<AvatarProps & RefAttributes<HTMLSpanElement>, "ref">,
-    ref: ForwardedRef<HTMLSpanElement>,
-  ) => (
-    <Root
-      ref={ref}
-      className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
-      {...props}
-    />
-  ),
-);
-Avatar.displayName = Root.displayName;
+type AvatarProps = Omit<ComponentProps<"span">, "class" | "children"> & {
+  class?: string;
+  src: string;
+  alt?: string;
+  /** Shown until the picture has loaded, or if it can't be. */
+  children: JSX.Element;
+};
 
-export const AvatarImage = forwardRef<
-  ComponentRef<typeof Image>,
-  ComponentPropsWithoutRef<typeof Image>
->(
-  (
-    { className, ...props }: Omit<AvatarImageProps & RefAttributes<HTMLImageElement>, "ref">,
-    ref: ForwardedRef<HTMLImageElement>,
-  ) => (
-    <Image ref={ref} alt="" className={cn("aspect-square h-full w-full", className)} {...props} />
-  ),
-);
-AvatarImage.displayName = Image.displayName;
+export function Avatar(props: AvatarProps) {
+  const [loaded, setLoaded] = createSignal<string | null>(null);
 
-export const AvatarFallback = forwardRef<
-  ComponentRef<typeof Fallback>,
-  ComponentPropsWithoutRef<typeof Fallback>
->(
-  (
-    { className, ...props }: Omit<AvatarFallbackProps & RefAttributes<HTMLSpanElement>, "ref">,
-    ref: ForwardedRef<HTMLSpanElement>,
-  ) => (
-    <Fallback
-      ref={ref}
-      className={cn(
-        "flex h-full w-full items-center justify-center rounded-full bg-muted",
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
-AvatarFallback.displayName = Fallback.displayName;
+  // Loaded out of sight first, so that a broken picture is never seen.
+  createEffect(
+    () => props.src,
+    (src) => {
+      if (!src) return undefined;
+      const image = new Image();
+      image.addEventListener("load", () => setLoaded(src), { once: true });
+      image.src = src;
+      return () => {
+        image.src = "";
+      };
+    },
+  );
+
+  return (
+    <span
+      {...omit(props, "class", "src", "alt", "children")}
+      class={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", props.class)}
+    >
+      <Show
+        when={props.src && loaded() === props.src}
+        fallback={
+          <span class="flex h-full w-full items-center justify-center rounded-full bg-muted">
+            {props.children}
+          </span>
+        }
+      >
+        <img src={props.src} alt={props.alt ?? ""} class="aspect-square h-full w-full" />
+      </Show>
+    </span>
+  );
+}

@@ -1,120 +1,112 @@
-import {
-  type InputEvent,
-  type SubmitEvent,
-  type KeyboardEvent,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
-import { toast } from "sonner";
+import { useNavigate } from "@solidjs/router";
+import { createSignal, onSettled, Repeat, Show } from "solid-js";
+import { toast } from "solid-sonner";
 
-import { resendOTPAction, verifyOTPAction } from "@/actions";
-import { useRouter } from "@/lib/navigation";
+import type { ActionResult } from "@/actions";
 
 const OTP_LENGTH = 8;
 
-export function OTPInput({ userEmail }: { userEmail: string }) {
-  const [isPending, startTransition] = useTransition();
-  const [isResendPending, startResendTransition] = useTransition();
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const router = useRouter();
+export function OTPInput(props: {
+  userEmail: string;
+  /** Whether the code has to say whose it is, because nobody is logged in. */
+  sendEmail?: boolean;
+  verify: (form: FormData) => Promise<ActionResult>;
+  resend: () => Promise<ActionResult>;
+  next: string;
+  replace?: boolean;
+}) {
+  const navigate = useNavigate();
+  const [isPending, setIsPending] = createSignal(false);
+  const [isResending, setIsResending] = createSignal(false);
+  const [cooldown, setCooldown] = createSignal(0);
+  const inputs: HTMLInputElement[] = [];
+  let timer: ReturnType<typeof setInterval> | undefined;
+  onSettled(() => () => clearInterval(timer));
 
-  const inputRefs = useRef<HTMLInputElement[]>([]);
-
-  const handleInput = (e: InputEvent<HTMLInputElement>, index: number) => {
-    const input = e.currentTarget;
+  const handleInput = (input: HTMLInputElement, index: number) => {
     input.value = input.value.toUpperCase();
-
-    if (input.value.length === 1 && index < OTP_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
-    } else if (input.value.length === 1 && index === OTP_LENGTH - 1) {
+    if (input.value.length !== 1) return;
+    if (index < OTP_LENGTH - 1) {
+      inputs[index + 1]?.focus();
+    } else {
       input.form?.requestSubmit();
     }
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>, index: number) => {
-    if (e.key === "Backspace" && !e.currentTarget.value && index > 0) {
-      inputRefs.current[index - 1]?.focus();
+  const handleSubmit = async (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
+    event.preventDefault();
+    if (isPending()) return;
+    setIsPending(true);
+    const result = await props.verify(new FormData(event.currentTarget));
+    setIsPending(false);
+    if (result.success) {
+      toast.success(result.message);
+      navigate(props.next, { replace: props.replace });
+    } else {
+      toast.error(result.message || "Invalid OTP");
     }
   };
 
-  const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-
-    startTransition(async () => {
-      const result = await verifyOTPAction(formData);
-      if (result?.success) {
-        toast.success(result.message);
-        router.replace("/");
-      } else {
-        toast.error(result?.message || "Invalid OTP");
-      }
-    });
-  };
-
-  const handleResendOTP = () => {
-    if (resendCooldown > 0) return;
-
-    startResendTransition(async () => {
-      try {
-        const result = await resendOTPAction();
-        if (result?.success) {
-          toast.success(result.message);
-          setResendCooldown(60);
-          const cooldownTimer = setInterval(() => {
-            setResendCooldown((prev) => {
-              if (prev <= 1) {
-                clearInterval(cooldownTimer);
-                return 0;
-              }
-              return prev - 1;
-            });
-          }, 1000);
-        } else {
-          toast.error(result?.message || "Resend failed");
-        }
-      } catch {
-        toast.error("Failed to resend OTP. Please try again.");
-      }
-    });
+  const handleResend = async () => {
+    if (cooldown() > 0) return;
+    setIsResending(true);
+    const result = await props.resend();
+    setIsResending(false);
+    if (!result.success) {
+      toast.error(result.message || "Resend failed");
+      return;
+    }
+    toast.success(result.message);
+    setCooldown(60);
+    timer = setInterval(() => {
+      setCooldown((left) => {
+        if (left <= 1) clearInterval(timer);
+        return Math.max(0, left - 1);
+      });
+    }, 1000);
   };
 
   return (
     <div>
       <form onSubmit={handleSubmit}>
-        <div className="flex justify-center space-x-4">
-          {Array.from({ length: OTP_LENGTH }, (_, index) => ({
-            id: `otp-input-${index}`,
-          })).map((item, index) => (
-            <input
-              key={item.id}
-              type="text"
-              name={`otp[${index}]`}
-              pattern="[A-Za-z0-9]"
-              maxLength={1}
-              required
-              className="h-16 w-12 border-b-2 border-gray-300 bg-transparent text-center text-2xl text-gray-800 uppercase transition-colors focus:border-blue-500 focus:outline-none"
-              onInput={(e) => handleInput(e, index)}
-              onKeyDown={(e) => handleKeyDown(e, index)}
-              ref={(el) => {
-                if (el) inputRefs.current[index] = el;
-              }}
-            />
-          ))}
+        <Show when={props.sendEmail}>
+          <input type="hidden" name="userEmail" value={props.userEmail} />
+        </Show>
+        <div class="flex justify-center space-x-4">
+          <Repeat count={OTP_LENGTH}>
+            {(index) => (
+              <input
+                type="text"
+                name={`otp[${index}]`}
+                pattern="[A-Za-z0-9]"
+                maxlength={1}
+                required
+                class="h-16 w-12 border-b-2 border-gray-300 bg-transparent text-center text-2xl text-gray-800 uppercase transition-colors focus:border-blue-500 focus:outline-none"
+                onInput={(event) => handleInput(event.currentTarget, index)}
+                onKeyDown={(event) => {
+                  if (event.key === "Backspace" && !event.currentTarget.value) {
+                    inputs[index - 1]?.focus();
+                  }
+                }}
+                ref={(element) => {
+                  inputs[index] = element;
+                }}
+              />
+            )}
+          </Repeat>
         </div>
-        <button type="submit" disabled={isPending} className="hidden" />
+        <button type="submit" disabled={isPending()} class="hidden" />
       </form>
-      <div className="mt-4 flex items-center justify-between px-2">
+      <div class="mt-4 flex items-center justify-between px-2">
         <button
           type="button"
-          onClick={handleResendOTP}
-          disabled={isResendPending || resendCooldown > 0}
-          className="text-sm text-blue-600 transition-colors hover:text-blue-800 disabled:cursor-not-allowed disabled:text-gray-400"
+          onClick={handleResend}
+          disabled={isResending() || cooldown() > 0}
+          class="text-sm text-blue-600 transition-colors hover:text-blue-800 disabled:cursor-not-allowed disabled:text-gray-400"
         >
-          {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Didn't Receive OTP?"}
+          {cooldown() > 0 ? `Resend OTP in ${cooldown()}s` : "Didn't Receive OTP?"}
         </button>
-        <p className="text-right text-sm text-gray-600">The OTP was sent to {userEmail}.</p>
+        <p class="text-right text-sm text-gray-600">The OTP was sent to {props.userEmail}.</p>
       </div>
     </div>
   );
