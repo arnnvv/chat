@@ -28,7 +28,14 @@ export const Avatar = forwardRef<
     }: Omit<AvatarProps & RefAttributes<HTMLSpanElement>, "ref">,
     ref: ForwardedRef<HTMLSpanElement>,
   ): JSX.Element => (
-    <Root ref={ref} className={cn("avatar", className)} {...props} />
+    <Root
+      ref={ref}
+      className={cn(
+        "relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full",
+        className,
+      )}
+      {...props}
+    />
   ),
 );
 Avatar.displayName = Root.displayName;
@@ -47,7 +54,7 @@ export const AvatarImage = forwardRef<
     <Image
       ref={ref}
       alt=""
-      className={cn("avatar-image", className)}
+      className={cn("aspect-square h-full w-full", className)}
       {...props}
     />
   ),
@@ -67,7 +74,10 @@ export const AvatarFallback = forwardRef<
   ): JSX.Element => (
     <Fallback
       ref={ref}
-      className={cn("avatar-fallback", className)}
+      className={cn(
+        "flex h-full w-full items-center justify-center rounded-full bg-muted",
+        className,
+      )}
       {...props}
     />
   ),

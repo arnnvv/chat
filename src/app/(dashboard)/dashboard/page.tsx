@@ -6,8 +6,8 @@ import {
 
 export default function Page() {
   return (
-    <div className="container recent-chats">
-      <h1 className="page-title">Recent chats</h1>
+    <div className="container py-12">
+      <h1 className="font-bold text-5xl mb-8">Recent chats</h1>
       <Suspense fallback={<RecentChatsSkeleton />}>
         <RecentChats />
       </Suspense>

@@ -1,8 +1,10 @@
+import { and, eq, or } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import type { JSX } from "react";
 import { getCurrentSession, getPaginatedMessages } from "@/actions";
 import ChatInterface from "@/components/ChatInterface";
-import { areFriends, findUserWithDevices } from "@/lib/db/queries";
+import { db } from "@/lib/db";
+import { friendRequests, users } from "@/lib/db/schema";
 import type { SafeUserWithDevices } from "@/lib/safe-user";
 
 // Reads the session and redirects before rendering, so render per request
@@ -27,14 +29,71 @@ export default async function Page({
   }
   const chatPartnerId = session.id === userId1 ? userId2 : userId1;
 
-  if (!(await areFriends(session.id, chatPartnerId))) {
+  const friendship = await db.query.friendRequests.findFirst({
+    where: and(
+      or(
+        and(
+          eq(friendRequests.requesterId, session.id),
+          eq(friendRequests.recipientId, chatPartnerId),
+        ),
+        and(
+          eq(friendRequests.requesterId, chatPartnerId),
+          eq(friendRequests.recipientId, session.id),
+        ),
+      ),
+      eq(friendRequests.status, "accepted"),
+    ),
+    columns: { id: true },
+  });
+
+  if (!friendship) {
     notFound();
   }
 
   const [partnerData, sessionData, { messages: initialBatch }] =
     await Promise.all([
-      findUserWithDevices(chatPartnerId),
-      findUserWithDevices(session.id),
+      db.query.users.findFirst({
+        where: eq(users.id, chatPartnerId),
+        columns: {
+          id: true,
+          username: true,
+          email: true,
+          verified: true,
+          picture: true,
+        },
+        with: {
+          devices: {
+            columns: {
+              id: true,
+              userId: true,
+              publicKey: true,
+              identitySigningPublicKey: true,
+              name: true,
+            },
+          },
+        },
+      }),
+      db.query.users.findFirst({
+        where: eq(users.id, session.id),
+        columns: {
+          id: true,
+          username: true,
+          email: true,
+          verified: true,
+          picture: true,
+        },
+        with: {
+          devices: {
+            columns: {
+              id: true,
+              userId: true,
+              publicKey: true,
+              identitySigningPublicKey: true,
+              name: true,
+            },
+          },
+        },
+      }),
       getPaginatedMessages(chatId, null),
     ]);
   if (!partnerData || !sessionData) {

@@ -3,7 +3,7 @@
 import { Lock } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import { decryptConversationMessage } from "@/lib/crypto/client";
-import type { Message } from "@/lib/db/rows";
+import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
 
 export const RecentChatPreview = ({
@@ -41,8 +41,8 @@ export const RecentChatPreview = ({
       } catch {
         if (!cancelled) {
           setPreviewText(
-            <span className="recent-chat-empty">
-              <Lock className="icon-4" />
+            <span className="flex items-center gap-1 text-gray-500 italic">
+              <Lock className="w-4 h-4" />
               Encrypted Message
             </span>,
           );
@@ -62,9 +62,9 @@ export const RecentChatPreview = ({
 
   return (
     <div>
-      <h4 className="recent-chat-name">{friend.username}</h4>
-      <p className="recent-chat-text">
-        <span className="recent-chat-you">{isFromSelf ? "You: " : ""}</span>
+      <h4 className="text-lg font-semibold">{friend.username}</h4>
+      <p className="mt-1 max-w-md truncate">
+        <span className="text-zinc-400">{isFromSelf ? "You: " : ""}</span>
         {previewText}
       </p>
     </div>

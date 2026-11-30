@@ -1,6 +1,7 @@
+import { eq } from "drizzle-orm";
 import { PROVIDER } from "./constants";
 import { db } from "./db";
-import { toUser, type User, type UserRow } from "./db/rows";
+import { type User, users } from "./db/schema";
 
 type Provider = (typeof PROVIDER)[keyof typeof PROVIDER];
 
@@ -12,55 +13,67 @@ type Profile = {
 };
 
 async function upsertUser(provider: Provider, profile: Profile): Promise<User> {
-  const googleId = provider === "google" ? profile.providerId : null;
-  const githubId = provider === "github" ? profile.providerId : null;
+  const providerIdColumn =
+    provider === "google" ? users.googleId : users.githubId;
 
-  // The other id is null, which equals nothing.
-  const [userByProviderId] = await db<UserRow>`
-    SELECT * FROM chat_users
-    WHERE google_id = ${googleId} OR github_id = ${githubId}
-    LIMIT 1
-  `;
+  const [userByProviderId] = await db
+    .select()
+    .from(users)
+    .where(eq(providerIdColumn, profile.providerId))
+    .limit(1);
 
   if (userByProviderId) {
     if (userByProviderId.picture !== profile.picture) {
-      const [updatedUser] = await db<UserRow>`
-        UPDATE chat_users SET picture = ${profile.picture}
-        WHERE id = ${userByProviderId.id}
-        RETURNING *
-      `;
-      return toUser(updatedUser);
+      const [updatedUser] = await db
+        .update(users)
+        .set({ picture: profile.picture })
+        .where(eq(users.id, userByProviderId.id))
+        .returning();
+      return updatedUser;
     }
-    return toUser(userByProviderId);
+    return userByProviderId;
   }
 
-  const [linkedUser] = await db<UserRow>`
-    UPDATE chat_users SET
-      google_id = COALESCE(${googleId}, google_id),
-      github_id = COALESCE(${githubId}, github_id),
-      picture = ${profile.picture}
-    WHERE email = ${profile.email}
-    RETURNING *
-  `;
+  const [userByEmail] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, profile.email))
+    .limit(1);
 
-  if (linkedUser) {
-    return toUser(linkedUser);
+  if (userByEmail) {
+    const updateData: Partial<typeof users.$inferInsert> = {
+      picture: profile.picture,
+    };
+    if (provider === "google") {
+      updateData.googleId = profile.providerId;
+    } else {
+      updateData.githubId = profile.providerId;
+    }
+
+    const [linkedUser] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, userByEmail.id))
+      .returning();
+    return linkedUser;
   }
 
-  const [newUser] = await db<UserRow>`
-    INSERT INTO chat_users (username, email, google_id, github_id, verified, picture)
-    VALUES (
-      ${`${provider}-${profile.username}`},
-      ${profile.email},
-      ${googleId},
-      ${githubId},
-      true,
-      ${profile.picture}
-    )
-    RETURNING *
-  `;
+  const newUserValues: typeof users.$inferInsert = {
+    email: profile.email,
+    username: `${provider}-${profile.username}`,
+    picture: profile.picture,
+    verified: true,
+  };
 
-  return toUser(newUser);
+  if (provider === "google") {
+    newUserValues.googleId = profile.providerId;
+  } else {
+    newUserValues.githubId = profile.providerId;
+  }
+
+  const [newUser] = await db.insert(users).values(newUserValues).returning();
+
+  return newUser;
 }
 
 export async function upsertUserFromGoogleProfile(
