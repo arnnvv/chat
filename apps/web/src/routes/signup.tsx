@@ -80,7 +80,7 @@ function SignupForm() {
             </div>
           </div>
           <div class="grid grid-cols-2 gap-4">
-            <a href={`${API_ORIGIN}/login/google`} class="w-full">
+            <a href={`${API_ORIGIN}/login/google`} rel="external" class="w-full">
               <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
                 <svg class="mr-2 h-5 w-5" viewBox="0 0 24 24">
                   <path
@@ -104,7 +104,7 @@ function SignupForm() {
                 Google
               </Button>
             </a>
-            <a href={`${API_ORIGIN}/login/github`} class="w-full">
+            <a href={`${API_ORIGIN}/login/github`} rel="external" class="w-full">
               <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
                 <Github class="mr-2 h-5 w-5" />
                 GitHub
