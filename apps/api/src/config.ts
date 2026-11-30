@@ -23,9 +23,15 @@ function origin(key: string) {
 }
 
 export function loadConfig(): Config {
-  const appOrigin = origin("APP_ORIGIN");
-  const apiOrigin = origin("API_ORIGIN");
-  if (appOrigin === apiOrigin) {
+  const deploymentHost =
+    process.env.VERCEL_ENV === "production"
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : process.env.VERCEL_URL;
+  const appOrigin = deploymentHost
+    ? new URL(`https://${deploymentHost}`).origin
+    : origin("APP_ORIGIN");
+  const apiOrigin = deploymentHost ? appOrigin : origin("API_ORIGIN");
+  if (!deploymentHost && appOrigin === apiOrigin) {
     // Anything the API served would then run with access to the app's keys.
     throw new Error("APP_ORIGIN and API_ORIGIN must be different origins.");
   }

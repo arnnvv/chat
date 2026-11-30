@@ -23,9 +23,9 @@ export function createServices(): Services {
   });
   const pusher = new Pusher({
     appId: env("PUSHER_APP_ID"),
-    key: env("PUSHER_APP_KEY"),
+    key: process.env.PUSHER_APP_KEY || env("NEXT_PUBLIC_PUSHER_APP_KEY"),
     secret: env("PUSHER_APP_SECRET"),
-    cluster: env("PUSHER_APP_CLUSTER"),
+    cluster: process.env.PUSHER_APP_CLUSTER || env("NEXT_PUBLIC_PUSHER_APP_CLUSTER"),
     useTLS: true,
   });
   const uploads = new UTApi({ token: env("UPLOADTHING_TOKEN") });
