@@ -12,7 +12,7 @@ import {
   type TrustContext,
   trustStateFor,
 } from "@/lib/crypto/trust-store";
-import type { Message } from "@/lib/db/rows";
+import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
 
 interface ChatInterfaceProps {
@@ -113,7 +113,7 @@ export default function ChatInterface({
   };
 
   return (
-    <div className="chat">
+    <div className="flex-1 justify-between flex flex-col h-full max-h-[calc(100vh-6rem)]">
       {showVerificationModal && trust && (
         <DeviceVerificationModal
           ownDevices={devices.own}
@@ -126,10 +126,10 @@ export default function ChatInterface({
         />
       )}
 
-      <div className="chat-header">
-        <div className="chat-partner">
+      <div className="flex sm:items-center justify-between py-3 border-b-2 border-gray-200">
+        <div className="relative flex items-center space-x-4">
           <div className="relative">
-            <div className="chat-partner-avatar">
+            <div className="relative w-8 sm:w-12 h-8 sm:h-12">
               <Avatar>
                 <AvatarImage src={chatPartner.picture || ""} />
                 <AvatarFallback>
@@ -140,23 +140,25 @@ export default function ChatInterface({
               </Avatar>
             </div>
           </div>
-          <div className="chat-partner-names">
-            <div className="chat-partner-title">
-              <span className="chat-partner-name">{chatPartner.username}</span>
+          <div className="flex flex-col leading-tight">
+            <div className="text-xl flex items-center">
+              <span className="text-gray-700 mr-3 font-semibold">
+                {chatPartner.username}
+              </span>
             </div>
-            <span className="chat-partner-email">{chatPartner.email}</span>
+            <span className="text-sm text-gray-600">{chatPartner.email}</span>
           </div>
         </div>
         <button
           type="button"
           onClick={openSecurity}
           disabled={contactStates.length === 0}
-          className="chat-security"
+          className="flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900 disabled:opacity-50"
         >
           {isVerified ? (
-            <ShieldCheck className="chat-security-verified" />
+            <ShieldCheck className="h-4 w-4 text-green-600" />
           ) : (
-            <ShieldAlert className="icon-4" />
+            <ShieldAlert className="h-4 w-4" />
           )}
           {isVerified ? "Verified" : "Security"}
         </button>
@@ -166,8 +168,8 @@ export default function ChatInterface({
         <div
           className={
             notice.urgent
-              ? "chat-notice chat-notice-urgent"
-              : "chat-notice chat-notice-calm"
+              ? "bg-red-100 border-l-4 border-red-500 text-red-700 p-3 text-sm"
+              : "bg-gray-100 border-l-4 border-gray-400 text-gray-700 p-3 text-sm"
           }
           role={notice.urgent ? "alert" : "status"}
         >
@@ -176,7 +178,7 @@ export default function ChatInterface({
             <button
               type="button"
               onClick={openSecurity}
-              className="chat-notice-review"
+              className="font-bold underline ml-1"
             >
               Review
             </button>

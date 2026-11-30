@@ -1,19 +1,7 @@
-type ClassName =
-  | string
-  | false
-  | null
-  | undefined
-  | Record<string, boolean | undefined>;
+import { type ClassValue, clsx } from "clsx";
+import { twMerge } from "tailwind-merge";
 
-/** Joins the names that apply. */
-export const cn = (...names: ClassName[]) =>
-  names
-    .flatMap((name) =>
-      name && typeof name === "object"
-        ? Object.keys(name).filter((key) => name[key])
-        : name || [],
-    )
-    .join(" ");
+export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
 export const chatHrefConstructor = (id1: number, id2: number) => {
   const sortedIds: number[] = [id1, id2].sort();

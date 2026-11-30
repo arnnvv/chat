@@ -3,81 +3,61 @@ import Skeleton from "react-loading-skeleton";
 
 export default function Load() {
   return (
-    <div className="chat-loading">
-      <Skeleton className="skeleton-gap" height={40} width={400} />
-      <div className="chat-loading-scroll">
-        <div className="chat-loading-outer">
-          <div className="chat-loading-panel">
-            <div className="chat-loading-list">
-              <div className="chat-loading-column">
-                <div className="chat-loading-grid">
-                  <div className="chat-loading-mine">
-                    <div className="chat-loading-row-mine">
-                      <div className="avatar-frame-md">
+    <div className="flex flex-col h-full items-center">
+      <Skeleton className="mb-4" height={40} width={400} />
+      <div className="flex-1 max-h-full overflow-y-scroll w-full">
+        <div className="flex flex-col flex-auto h-full p-6">
+          <div className="flex flex-col flex-auto flex-shrink-0 rounded-2xl bg-gray-50 h-full p-4">
+            <div className="flex flex-col h-full overflow-x-auto mb-4">
+              <div className="flex flex-col h-full">
+                <div className="grid grid-cols-12 gap-y-2">
+                  <div className="col-start-6 col-end-13 p-3 rounded-lg">
+                    <div className="flex items-center justify-start flex-row-reverse">
+                      <div className="relative h-10 w-10">
                         <Skeleton width={40} height={40} borderRadius={999} />
                       </div>
-                      <div className="chat-loading-bubble-mine">
-                        <Skeleton
-                          className="chat-loading-line"
-                          width={150}
-                          height={20}
-                        />
+                      <div className="relative mr-3 text-sm bg-indigo-100 text-black py-2 px-4 border border-gray-100 rounded-xl">
+                        <Skeleton className="ml-2" width={150} height={20} />
                       </div>
                     </div>
                   </div>
-                  <div className="chat-loading-mine">
-                    <div className="chat-loading-row-mine">
-                      <div className="avatar-frame-md">
+                  <div className="col-start-6 col-end-13 p-3 rounded-lg">
+                    <div className="flex items-center justify-start flex-row-reverse">
+                      <div className="relative h-10 w-10">
                         <Skeleton width={40} height={40} borderRadius={999} />
                       </div>
-                      <div className="chat-loading-bubble-mine">
-                        <Skeleton
-                          className="chat-loading-line"
-                          width={150}
-                          height={20}
-                        />
+                      <div className="relative mr-3 text-sm bg-indigo-100 text-black py-2 px-4 border border-gray-100 rounded-xl">
+                        <Skeleton className="ml-2" width={150} height={20} />
                       </div>
                     </div>
                   </div>
-                  <div className="chat-loading-theirs">
-                    <div className="chat-loading-row-theirs">
-                      <div className="avatar-frame-md">
+                  <div className="col-start-1 col-end-8 p-3 rounded-lg">
+                    <div className="flex flex-row items-center">
+                      <div className="relative h-10 w-10">
                         <Skeleton width={40} height={40} borderRadius={999} />
                       </div>
-                      <div className="chat-loading-bubble-theirs">
-                        <Skeleton
-                          className="chat-loading-line"
-                          width={150}
-                          height={20}
-                        />
+                      <div className="relative ml-3 text-sm bg-white py-2 px-4 border border-gray-100 rounded-xl">
+                        <Skeleton className="ml-2" width={150} height={20} />
                       </div>
                     </div>
                   </div>
-                  <div className="chat-loading-mine">
-                    <div className="chat-loading-row-mine">
-                      <div className="avatar-frame-md">
+                  <div className="col-start-6 col-end-13 p-3 rounded-lg">
+                    <div className="flex items-center justify-start flex-row-reverse">
+                      <div className="relative h-10 w-10">
                         <Skeleton width={40} height={40} borderRadius={999} />
                       </div>
-                      <div className="chat-loading-bubble-mine">
-                        <Skeleton
-                          className="chat-loading-line"
-                          width={150}
-                          height={20}
-                        />
+                      <div className="relative mr-3 text-sm bg-indigo-100 text-black py-2 px-4 border border-gray-100 rounded-xl">
+                        <Skeleton className="ml-2" width={150} height={20} />
                       </div>
                     </div>
                   </div>
-                  <div className="chat-loading-theirs">
-                    <div className="chat-loading-row-theirs">
-                      <div className="avatar-frame-md">
+                  <div className="col-start-1 col-end-8 p-3 rounded-lg">
+                    <div className="flex flex-row items-center">
+                      <div className="relative h-10 w-10">
                         <Skeleton width={40} height={40} borderRadius={999} />
                       </div>
-                      <div className="chat-loading-bubble-theirs">
-                        <Skeleton
-                          className="chat-loading-line"
-                          width={150}
-                          height={20}
-                        />
+                      <div className="relative ml-3 text-sm bg-white py-2 px-4 border border-gray-100 rounded-xl">
+                        <Skeleton className="ml-2" width={150} height={20} />
                       </div>
                     </div>
                   </div>

@@ -21,7 +21,7 @@ export async function UserProfileDropdown() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Avatar className="profile-menu-trigger">
+        <Avatar className="cursor-pointer">
           <AvatarImage
             src={user.picture || "/default-avatar.png"}
             alt={`${user.username || "User"}'s avatar`}
@@ -34,9 +34,12 @@ export async function UserProfileDropdown() {
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild>
           <UploadFormComponent action={uploadFile}>
-            <label htmlFor="upload-button" className="profile-menu-upload">
-              <div className="profile-menu-row">
-                <Upload className="icon-leading" />
+            <label
+              htmlFor="upload-button"
+              className="w-full block cursor-pointer hover:bg-secondary p-2 rounded-md transition-colors"
+            >
+              <div className="flex items-center">
+                <Upload className="mr-2 h-4 w-4" />
                 <span>{text}</span>
               </div>
               <FileInput />
@@ -45,8 +48,8 @@ export async function UserProfileDropdown() {
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <SignOutFormComponent action={signOutAction}>
-            <Button variant="ghost" className="profile-menu-button">
-              <LogOut className="icon-leading" />
+            <Button variant="ghost" className="w-full justify-start">
+              <LogOut className="mr-2 h-4 w-4" />
               <span>Log out</span>
             </Button>
           </SignOutFormComponent>
@@ -57,5 +60,5 @@ export async function UserProfileDropdown() {
 }
 
 export function UserProfileDropdownSkeleton() {
-  return <div className="profile-menu-skeleton" />;
+  return <div className="h-10 w-10 rounded-full bg-gray-200 animate-pulse" />;
 }

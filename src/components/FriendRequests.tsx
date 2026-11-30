@@ -77,29 +77,29 @@ export const FriendRequests = ({
   return (
     <>
       {friendReqs.length === 0 ? (
-        <p className="requests-empty">No friend requests..</p>
+        <p className="text-sm italic text-zinc-500">No friend requests..</p>
       ) : (
         friendReqs.map((friendReq) => (
-          <div key={friendReq.id} className="request">
+          <div key={friendReq.id} className="flex gap-4 items-center">
             <UserPlus className="text-black" />
-            <p className="request-email">
+            <p className="font-medium text-lg">
               {friendReq.username || friendReq.email}
             </p>
             <button
               type="button"
               onClick={() => handleAccept(friendReq.id)}
               aria-label="accept friend"
-              className="request-accept"
+              className="w-8 h-8 bg-cyan-500 hover:bg-cyan-600 grid place-items-center rounded-full transition hover:shadow-md"
             >
-              <Check className="request-icon" />
+              <Check className="font-semibold text-white w-3/4 h-3/4" />
             </button>
             <button
               type="button"
               onClick={() => handleReject(friendReq.id)}
               aria-label="deny friend"
-              className="request-reject"
+              className="w-8 h-8 bg-red-600 hover:bg-red-700 grid place-items-center rounded-full transition hover:shadow-md"
             >
-              <X className="request-icon" />
+              <X className="font-semibold text-white w-3/4 h-3/4" />
             </button>
           </div>
         ))

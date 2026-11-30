@@ -10,7 +10,7 @@ import {
   parseStoredMessagePayload,
 } from "@/lib/crypto/wire-format";
 import { cryptoStore } from "@/lib/crypto-store";
-import type { Message } from "@/lib/db/rows";
+import type { Message } from "@/lib/db/schema";
 import type { UserWithDevices } from "@/lib/getFriends";
 import { pusherClient } from "@/lib/pusher-client";
 import { chatHrefConstructor, toPusherKey } from "@/lib/utils";
@@ -148,7 +148,7 @@ export const SidebarChatList = ({
   }, [pathname, sessionId, unseenMessagesCount]);
 
   return (
-    <ul className="sidebar-chats">
+    <ul className="max-h-[25rem] overflow-y-auto -mx-2 space-y-1">
       {activeChats
         .sort((a, b) => a.username.localeCompare(b.username))
         .map((friend) => {
@@ -160,7 +160,7 @@ export const SidebarChatList = ({
                   sessionId,
                   friend.id,
                 )}`}
-                className="sidebar-chat"
+                className="text-gray-700 hover:text-cyan-400 hover:bg-gray-50 group flex items-center gap-x-3 rounded-md p-2 text-sm leading-6 font-semibold"
               >
                 <Avatar>
                   <AvatarImage src={friend.picture || ""} />
@@ -170,7 +170,9 @@ export const SidebarChatList = ({
                 </Avatar>
                 {friend.username ? friend.username : friend.email}{" "}
                 {unseenMsgCount > 0 && (
-                  <div className="sidebar-chat-unseen">{unseenMsgCount}</div>
+                  <div className="border-r-cyan-400 font-medium text-xs w-5 h-5 rounded-full flex justify-center items-center bg-cyan-400 text-white">
+                    {unseenMsgCount}
+                  </div>
                 )}
               </a>
             </li>

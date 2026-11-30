@@ -1,4 +1,4 @@
-import type { Message } from "./db/rows";
+import type { Message } from "./db/schema";
 
 type Email = {
   email: string;

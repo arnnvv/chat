@@ -13,7 +13,7 @@ export async function DynamicSidebarChatList() {
 
   return (
     <>
-      <div className="sidebar-heading">Chats</div>
+      <div className="text-xs font-semibold leading-6 text-gray-400">Chats</div>
       <SidebarChatList sessionId={user.id} friends={friends} />
     </>
   );
@@ -21,13 +21,13 @@ export async function DynamicSidebarChatList() {
 
 export function ChatListSkeleton() {
   return (
-    <div className="stack-2">
-      <div className="sidebar-heading">Chats</div>
-      <div className="sidebar-skeleton">
+    <div className="space-y-2">
+      <div className="text-xs font-semibold leading-6 text-gray-400">Chats</div>
+      <div className="flex items-center gap-x-3 p-2">
         <Skeleton circle height={32} width={32} />
         <Skeleton height={20} width={120} />
       </div>
-      <div className="sidebar-skeleton">
+      <div className="flex items-center gap-x-3 p-2">
         <Skeleton circle height={32} width={32} />
         <Skeleton height={20} width={150} />
       </div>
