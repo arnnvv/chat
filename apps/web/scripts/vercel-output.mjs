@@ -15,10 +15,11 @@ function need(key) {
   return value;
 }
 
-const api = new URL(need("VITE_API_ORIGIN")).origin;
+const singleOrigin = process.env.CHAT_SINGLE_ORIGIN === "1";
+const api = singleOrigin ? "'self'" : new URL(need("VITE_API_ORIGIN")).origin;
 need("VITE_PUSHER_KEY");
 const cluster = need("VITE_PUSHER_CLUSTER");
-if (process.env.VERCEL && !api.startsWith("https:")) {
+if (process.env.VERCEL && !singleOrigin && !api.startsWith("https:")) {
   throw new Error("VITE_API_ORIGIN must use https.");
 }
 if (!/^[a-z0-9]+$/.test(cluster)) {

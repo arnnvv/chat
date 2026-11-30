@@ -9,6 +9,7 @@
   "type": "module",
   "scripts": {
     "b": "bun run --filter './apps/*' build",
+    "build:vercel": "sh scripts/vercel-build.sh",
     "d": "bun run --filter './apps/*' dev",
     "f": "oxfmt",
     "l": "oxlint",

@@ -14,12 +14,13 @@ import { oauth } from "@/oauth";
 export function createApp(services: Services) {
   const { appOrigin, secure } = services.config;
   const app = new Hono<Env>();
+  const api = app.basePath(appOrigin === services.config.apiOrigin ? "/api" : "/");
 
   app.use(async (c, next) => {
     c.set("services", services);
     await next();
     // This origin serves data, never pages.
-    c.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+    c.header("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'none'");
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     c.header("Cache-Control", "no-store");
@@ -53,14 +54,17 @@ export function createApp(services: Services) {
     }),
   );
 
-  app.get("/health", (c) => c.json({ ok: true }));
-  app.route("/", auth);
-  app.route("/", oauth);
-  app.route("/", friends);
-  app.route("/", messageRoutes);
-  app.route("/", keys);
+  api.get("/health", (c) => c.json({ ok: true }));
+  api.route("/", auth);
+  api.route("/", oauth);
+  if (appOrigin === services.config.apiOrigin) {
+    app.route("/", oauth);
+  }
+  api.route("/", friends);
+  api.route("/", messageRoutes);
+  api.route("/", keys);
 
-  app.post("/pusher/auth", requireVerified, async (c) => {
+  api.post("/pusher/auth", requireVerified, async (c) => {
     const form = await c.req.parseBody();
     const { socket_id: socketId, channel_name: channel } = form;
     if (
