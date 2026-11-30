@@ -47,30 +47,27 @@ function DeviceList({
 }) {
   return (
     <div>
-      <h3 className="font-semibold text-sm">{title}</h3>
-      <ul className="mt-1 space-y-1">
+      <h3 className="device-list-title">{title}</h3>
+      <ul className="device-list">
         {devices.map((device) => {
           const state = trustStateFor(device, trust);
           return (
-            <li
-              key={device.id}
-              className="flex items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1 text-sm"
-            >
+            <li key={device.id} className="device-row">
               <span className="truncate">
                 {device.name}
                 {device.id === trust.ownDeviceId ? " (this device)" : ""}
               </span>
-              <span className="flex items-center gap-2 shrink-0">
-                <span className="font-mono text-xs">
+              <span className="device-details">
+                <span className="device-fingerprint">
                   {deviceFingerprint(device)}
                 </span>
                 <span
                   className={
                     state === "changed"
-                      ? "text-xs font-semibold text-red-600"
+                      ? "device-state device-state-changed"
                       : state === "verified"
-                        ? "text-xs text-green-700"
-                        : "text-xs text-yellow-700"
+                        ? "device-state device-state-trusted"
+                        : "device-state device-state-new"
                   }
                 >
                   {STATE_LABELS[state]}
@@ -150,24 +147,22 @@ export function DeviceVerificationModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white p-6 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <h2 className="text-2xl font-bold flex items-center gap-2">
-          <ShieldCheck className="text-blue-500" /> Chat security
+    <div className="dialog-backdrop">
+      <div className="dialog">
+        <h2 className="dialog-title">
+          <ShieldCheck className="dialog-title-icon" /> Chat security
         </h2>
-        <p className="text-gray-600 mt-2 text-sm">
+        <p className="dialog-text">
           Optional: to rule out interception, compare this number with{" "}
-          <span className="font-semibold">{chatPartner.username}</span> in
+          <span className="dialog-strong">{chatPartner.username}</span> in
           person or on a call you trust. It covers every device of both of you,
           so it only matches if you both see exactly the same devices and keys.
         </p>
-        <div className="my-4 p-4 bg-gray-100 rounded-md text-center">
-          <div className="text-lg font-mono tracking-wider break-words">
-            {snapshot.safetyNumber}
-          </div>
+        <div className="dialog-number">
+          <div className="dialog-number-text">{snapshot.safetyNumber}</div>
         </div>
 
-        <div className="space-y-3">
+        <div className="stack-3">
           <DeviceList
             title="Your devices"
             devices={snapshot.ownDevices}
@@ -179,14 +174,14 @@ export function DeviceVerificationModal({
             trust={trust}
           />
         </div>
-        <p className="mt-3 text-xs text-gray-500">
+        <p className="dialog-note">
           Check that every device under &ldquo;Your devices&rdquo; is one you
           own: each device shows its own code here as &ldquo;(this
           device)&rdquo;. Ask {chatPartner.username} to do the same for theirs.
           An unknown device means someone may be listening in.
         </p>
 
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <div className="dialog-actions">
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
@@ -196,7 +191,7 @@ export function DeviceVerificationModal({
             </Button>
           )}
           <Button onClick={handleVerify} disabled={isPending}>
-            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isPending && <Loader2 className="icon-spin" />}
             Numbers match — trust these devices
           </Button>
         </div>

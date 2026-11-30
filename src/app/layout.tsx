@@ -1,9 +1,8 @@
-import "./globals.css";
+import "@/styles/globals.css";
 import type { Metadata } from "next";
 import type { JSX, ReactNode } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Toaster } from "@/components/ui/sonner";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "CHAT",
@@ -17,7 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={cn("min-h-screen bg-background font-sans antialiased")}>
+      <body>
         <Navbar />
         {children}
         <Toaster richColors={true} />

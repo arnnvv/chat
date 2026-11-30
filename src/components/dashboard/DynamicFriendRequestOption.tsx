@@ -1,6 +1,6 @@
 import { getCurrentSession } from "@/actions";
 import { FriendRequestSidebarOption } from "@/components/FriendRequestSidebarOption";
-import type { FriendRequest } from "@/lib/db/schema";
+import type { FriendRequest } from "@/lib/db/rows";
 import { getFriendRequests } from "@/lib/getFriendRequests";
 
 export async function DynamicFriendRequestOption() {

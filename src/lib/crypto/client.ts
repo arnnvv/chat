@@ -8,7 +8,7 @@ import {
   rotateSignedPreKeyAction,
 } from "@/actions";
 import { cryptoStore } from "@/lib/crypto-store";
-import type { Message } from "@/lib/db/schema";
+import type { Message } from "@/lib/db/rows";
 import type { PublicDeviceInfo, SafeUserWithDevices } from "@/lib/safe-user";
 import { decodeBase64, encodeBase64 } from "../encoding";
 import {

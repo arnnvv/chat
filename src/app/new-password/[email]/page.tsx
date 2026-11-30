@@ -22,27 +22,20 @@ export default async function Page(props: {
   const email = decodeURIComponent(emailBAD);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background p-4">
-      <div className="w-full max-w-md space-y-8">
+    <div className="page-center-plain">
+      <div className="form-page">
         <div className="text-center">
-          <h2 className="mt-6 text-3xl font-extrabold text-black">
-            Reset Password
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Enter a new password for {email}
-          </p>
+          <h2 className="form-title">Reset Password</h2>
+          <p className="form-subtitle">Enter a new password for {email}</p>
         </div>
         <AuthFormComponent
           action={resetPasswordAction}
           onSuccessRedirect="/login"
         >
           <input type="hidden" name="email" value={email} />
-          <div className="space-y-6">
+          <div className="stack-6">
             <div>
-              <Label
-                htmlFor="password"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <Label htmlFor="password" className="password-label">
                 New Password
               </Label>
               <Input
@@ -50,15 +43,12 @@ export default async function Page(props: {
                 name="password"
                 type="password"
                 required
-                className="mt-1 block w-full rounded-md border border-input bg-background text-black placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-input sm:text-sm"
+                className="password-input"
                 placeholder="New Password"
               />
             </div>
             <div>
-              <Label
-                htmlFor="confirmPassword"
-                className="block text-sm font-medium text-gray-700"
-              >
+              <Label htmlFor="confirmPassword" className="password-label">
                 Confirm New Password
               </Label>
               <Input
@@ -66,15 +56,12 @@ export default async function Page(props: {
                 name="confirmPassword"
                 type="password"
                 required
-                className="mt-1 block w-full rounded-md border border-input bg-background text-black placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-input sm:text-sm"
+                className="password-input"
                 placeholder="Confirm New Password"
               />
             </div>
-            <div className="mt-6">
-              <Button
-                type="submit"
-                className="w-full py-2 px-4 border border-transparent text-sm font-medium rounded-md text-primary-foreground bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
-              >
+            <div className="auth-skeleton-gap">
+              <Button type="submit" className="form-submit">
                 Reset Password
               </Button>
             </div>

@@ -64,7 +64,7 @@ export function DeviceSetupCheck({ children }: { children: ReactNode }) {
 
   if (isChecking) {
     return (
-      <div className="w-full h-full flex items-center justify-center">
+      <div className="fill-center">
         <Spinner />
       </div>
     );

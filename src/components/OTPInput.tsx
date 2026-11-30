@@ -84,7 +84,7 @@ export function OTPInput({ userEmail }: { userEmail: string }) {
   return (
     <div>
       <form onSubmit={handleSubmit}>
-        <div className="flex justify-center space-x-4">
+        <div className="otp-inputs">
           {Array.from({ length: OTP_LENGTH }, (_, index) => ({
             id: `otp-input-${index}`,
           })).map((item, index) => (
@@ -95,7 +95,7 @@ export function OTPInput({ userEmail }: { userEmail: string }) {
               pattern="[A-Za-z0-9]"
               maxLength={1}
               required
-              className="w-12 h-16 text-2xl text-center border-b-2 border-gray-300 bg-transparent text-gray-800 uppercase focus:outline-none focus:border-blue-500 transition-colors"
+              className="otp-input"
               onInput={(e) => handleInput(e, index)}
               onKeyDown={(e) => handleKeyDown(e, index)}
               ref={(el) => {
@@ -106,20 +106,18 @@ export function OTPInput({ userEmail }: { userEmail: string }) {
         </div>
         <button type="submit" disabled={isPending} className="hidden" />
       </form>
-      <div className="flex justify-between items-center mt-4 px-2">
+      <div className="otp-footer">
         <button
           type="button"
           onClick={handleResendOTP}
           disabled={isResendPending || resendCooldown > 0}
-          className="text-sm text-blue-600 hover:text-blue-800 transition-colors disabled:text-gray-400 disabled:cursor-not-allowed"
+          className="otp-resend"
         >
           {resendCooldown > 0
             ? `Resend OTP in ${resendCooldown}s`
             : "Didn't Receive OTP?"}
         </button>
-        <p className="text-gray-600 text-sm text-right">
-          The OTP was sent to {userEmail}.
-        </p>
+        <p className="otp-time">The OTP was sent to {userEmail}.</p>
       </div>
     </div>
   );
