@@ -1,4 +1,5 @@
 import { cryptoStore } from "@chat/core/crypto-store";
+import { encodeBase64 } from "@chat/core/encoding";
 import {
   configureTransport,
   decryptConversationMessage,
@@ -314,7 +315,14 @@ export async function checkDevice(user: Pick<SafeUser, "id">): Promise<DeviceChe
     return "setup";
   }
   try {
-    await transport.getDeviceState(Number(deviceId));
+    const { device } = await transport.getDeviceState(Number(deviceId));
+    if (
+      device.publicKey !== encodeBase64(identity.dhKeyPair.publicKey) ||
+      device.identitySigningPublicKey !== encodeBase64(identity.signingKeyPair.publicKey)
+    ) {
+      // A restored or reset database can reuse a device ID for different keys.
+      return owner === null ? "other-account" : "setup";
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       // Either removed from this account, or (for keys from before owners
