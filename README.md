@@ -30,17 +30,17 @@ For Google or GitHub sign-in, the callback registered with the provider must be
 
 Two projects from this repository, with these root directories and domains:
 
-| Project | Root directory | Domain            | Environment variables |
-| ------- | -------------- | ----------------- | --------------------- |
-| web     | `apps/web`     | `app.example.com` | the `VITE_*` ones     |
-| api     | `apps/api`     | `api.example.com` | all the others        |
+Deploy the repository root as one Vercel project using Node.js 24.x. The
+root build serves the Solid app and routes `/api` to the Hono function. Keep
+the existing production hostname to preserve browser keys and passkeys.
+Enable Vercel system environment variables so the API can resolve its origin.
 
-- The two must be different subdomains of one domain you own. Never proxy the
-  API through the web domain: its responses would run with access to the keys.
-- Existing users' keys and passkeys belong to the web origin. Keep its address.
-- Set `APP_ORIGIN`, `API_ORIGIN` and `VITE_API_ORIGIN` to the https origins.
-- OAuth callbacks: `API_ORIGIN/login/google/callback` and `.../github/callback`.
-- Set Node to 24.x. Give previews their own domain and database.
+Set the server variables from `.env.example` in Vercel. The build uses the
+public Pusher key and cluster from those settings and accepts the legacy
+`NEXT_PUBLIC_PUSHER_APP_KEY` and `NEXT_PUBLIC_PUSHER_APP_CLUSTER` names.
+Give previews their own database. Register the preview callback URLs if
+testing OAuth there. Production keeps `/login/google/callback` and
+`/login/github/callback` on the production hostname.
 
 ## Database
 
