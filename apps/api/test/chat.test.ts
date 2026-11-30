@@ -1,0 +1,482 @@
+// Two complete clients, each with its own storage, against the real API.
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import { createServer } from "@/test/harness";
+
+let s: Awaited<ReturnType<typeof createServer>>;
+type Member = Awaited<ReturnType<typeof s.member>>;
+
+beforeEach(async () => {
+  s = await createServer();
+});
+
+async function client(member: Member) {
+  vi.resetModules();
+  globalThis.indexedDB = new IDBFactory();
+  const engine = await import("@chat/core/engine");
+  const { sessionStore } = await import("@chat/core/session-store");
+  const { cryptoStore, getCryptoDB } = await import("@chat/core/crypto-store");
+  const { trustStore, loadTrustContext } = await import("@chat/core/trust-store");
+  const { ApiError } = await import("@chat/core/types");
+  const P = await import("@chat/core/primitives");
+  const { encodeBase64 } = await import("@chat/core/encoding");
+  await getCryptoDB();
+
+  const net = { down: false, dropReply: false, calls: [] as string[] };
+  const call = async (method: string, path: string, data?: unknown) => {
+    net.calls.push(`${method} ${path}`);
+    if (net.down) throw new ApiError(0, "offline");
+    const r = await member.call(method, path, data);
+    if (net.dropReply) throw new ApiError(0, "reply lost");
+    if (r.status >= 400) throw new ApiError(r.status, r.data.error);
+    return r.data;
+  };
+  engine.configureTransport({
+    fetchKeyBundle: (id) => call("POST", `/devices/${id}/bundle`, {}),
+    getChatDevices: (id) => call("GET", `/devices/with/${id}`),
+    getDeviceState: (id) => call("GET", `/devices/${id}/state`),
+    addOneTimePreKeys: (id, keys) => call("POST", `/devices/${id}/one-time-keys`, { keys }),
+    rotateSignedPreKey: (id, key) => call("POST", `/devices/${id}/signed-pre-key`, key),
+    sendMessage: (input) => call("POST", "/messages", input),
+    syncMessages: (after, except) =>
+      call("GET", `/messages/sync?after=${after}${except ? `&except=${except}` : ""}`),
+  });
+
+  const signing = P.generateEd25519KeyPair();
+  const dh = P.generateX25519KeyPair();
+  const spk = {
+    id: engine.generateKeyId(),
+    pair: P.generateX25519KeyPair(),
+    kem: P.generateKemKeyPair(),
+  };
+  const signature = engine.signSignedPreKey(
+    signing.privateKey,
+    dh.publicKey,
+    spk.pair.publicKey,
+    spk.kem.publicKey,
+  );
+  const opks = engine.generateOneTimePreKeyBatch();
+  await sessionStore.saveIdentityKeys(signing, dh);
+  await sessionStore.saveSignedPreKey(spk.id, spk.pair, spk.kem, signature);
+  await sessionStore.saveOneTimePreKeys(opks);
+  const { deviceId } = await call("POST", "/devices", {
+    devicePublicKey: encodeBase64(dh.publicKey),
+    identitySigningPublicKey: encodeBase64(signing.publicKey),
+    deviceName: "test",
+    signedPreKey: {
+      keyId: spk.id,
+      publicKey: encodeBase64(spk.pair.publicKey),
+      kemPublicKey: encodeBase64(spk.kem.publicKey),
+      signature: encodeBase64(signature),
+    },
+    oneTimePreKeys: opks.map((k) => ({
+      keyId: k.id,
+      publicKey: encodeBase64(k.keyPair.publicKey),
+    })),
+  });
+  await cryptoStore.saveDeviceId(String(deviceId));
+
+  const me = member.user.id;
+  const queue = (to: Member, body: string) => engine.queueMessage(to.user, me, body);
+  return {
+    net,
+    engine,
+    sessionStore,
+    trustStore,
+    loadTrustContext,
+    deviceId,
+    queue,
+    flush: engine.flushOutbox,
+    send: async (to: Member, body: string) => {
+      await queue(to, body);
+      return engine.flushOutbox();
+    },
+    cryptoStore,
+    sync: async (options?: Parameters<typeof engine.syncMessages>[1]) =>
+      (await engine.syncMessages(me, options)).fresh,
+    syncFully: (options?: Parameters<typeof engine.syncMessages>[1]) =>
+      engine.syncMessages(me, options),
+    read: async (contact: Member, change = (m: any) => m): Promise<string[]> => {
+      const out: any[] = [];
+      let before = "";
+      for (;;) {
+        const page = (await member.get(`/messages?with=${contact.user.id}${before}`)).data;
+        out.unshift(...page.messages);
+        if (!page.hasMore) break;
+        before = `&before=${page.messages[0].id}`;
+      }
+      const texts = [];
+      for (const message of out.map(change)) {
+        texts.push(
+          await engine
+            .decryptConversationMessage({
+              message,
+              currentUserId: me,
+              contactId: contact.user.id,
+            })
+            .then(
+              (r) => r.plaintext,
+              (e) => `!${e.reason}`,
+            ),
+        );
+      }
+      return texts;
+    },
+  };
+}
+
+async function pair() {
+  const [a, b] = [await s.member("alice"), await s.member("bob")];
+  await s.befriend(a, b);
+  return { a, b, A: await client(a), B: await client(b) };
+}
+
+it("holds a conversation both can read, and the server can't", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "hello");
+  await B.sync();
+  await B.send(a, "hi back");
+  await A.sync();
+  await A.send(b, "third");
+  await B.sync();
+  const all = ["hello", "hi back", "third"];
+  const [friend] = (await a.get("/friends")).data;
+  expect(friend.lastMessage.senderId).toBe(a.user.id);
+  expect(await A.read(b)).toEqual(all);
+  expect(await B.read(a)).toEqual(all);
+  const { rows } = await s.pg.query<{ content: string }>("SELECT content FROM chat_messages");
+  for (const { content } of rows) {
+    expect(content).not.toMatch(/hello|hi back|third/);
+  }
+});
+
+it("heals when both start the chat at once", async () => {
+  const { a, b, A, B } = await pair();
+  await Promise.all([A.send(b, "from a"), B.send(a, "from b")]);
+  await A.sync();
+  await B.sync();
+  await A.send(b, "again");
+  await B.sync();
+  expect((await B.read(a)).sort()).toEqual(["again", "from a", "from b"]);
+  expect((await A.read(b)).sort()).toEqual(["again", "from a", "from b"]);
+});
+
+it("sends only ids over realtime", async () => {
+  const { b, A } = await pair();
+  s.events.length = 0;
+  await A.send(b, "x".repeat(16_000));
+  const sent = s.events.filter((e) => e.event === "message");
+  expect(sent).toHaveLength(2);
+  for (const event of sent) {
+    expect(JSON.stringify(event).length).toBeLessThan(300);
+  }
+});
+
+it("reads 300 messages that piled up, in order", async () => {
+  const { a, b, A, B } = await pair();
+  const expected: string[] = [];
+  for (let i = 0; i < 300; i++) {
+    expected.push(`m${i}`);
+    await A.queue(b, `m${i}`);
+  }
+  // Past the send limit, so let the window roll over as it would in time.
+  for (let sent = 0; sent < 300;) {
+    await s.pg.query("DELETE FROM chat_rate_limits");
+    sent += (await A.flush()).sent.length;
+  }
+  expect((await B.sync()).length).toBe(300);
+  expect(await B.read(a)).toEqual(expected);
+}, 120_000);
+
+it("keeps a message through an outage and sends it once", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "first");
+  await A.queue(b, "kept");
+  A.net.down = true;
+  expect((await A.flush()).sent).toHaveLength(0);
+  A.net.down = false;
+  // Stored by the server, but the answer never arrives.
+  A.net.dropReply = true;
+  expect((await A.flush()).sent).toHaveLength(0);
+  A.net.dropReply = false;
+  expect((await A.flush()).sent).toHaveLength(1);
+  await B.sync();
+  expect(await B.read(a)).toEqual(["first", "kept"]);
+  expect(await A.read(b)).toEqual(["first", "kept"]);
+  expect(await A.sessionStore.listOutbox()).toHaveLength(0);
+});
+
+it("does not skip past messages when the connection drops mid-sync", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "one");
+  B.net.down = true;
+  await expect(B.sync()).rejects.toThrow();
+  B.net.down = false;
+  expect(await B.sync()).toHaveLength(1);
+  expect(await B.read(a)).toEqual(["one"]);
+});
+
+it("detects a server that changes who or what a message is", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "real");
+  // Before it has ever been decrypted.
+  const id = "00000000-0000-4000-8000-000000000000";
+  expect(await B.read(a, (m) => ({ ...m, clientMessageId: id }))).toEqual(["!failed"]);
+  expect(await B.read(a, (m) => ({ ...m, recipientId: 999 }))).toEqual(["!failed"]);
+  expect(await B.read(a)).toEqual(["real"]);
+  // And afterwards, when the text is in local history.
+  expect(await B.read(a, (m) => ({ ...m, content: "{}" }))).toEqual(["!not-encrypted"]);
+  expect(
+    await B.read(a, (m) => ({
+      ...m,
+      senderId: b.user.id,
+      recipientId: a.user.id,
+    })),
+  ).not.toEqual(["real"]);
+});
+
+it("never sends to a device injected after first contact", async () => {
+  const { b, A, B } = await pair();
+  await A.send(b, "one");
+  const ghost = await client(b);
+  A.engine.deviceDirectory.forget();
+  await A.send(b, "two");
+  const { rows } = await s.pg.query<{ content: string }>(
+    "SELECT content FROM chat_messages ORDER BY id",
+  );
+  for (const { content } of rows) {
+    expect(Object.keys(JSON.parse(content).recipients)).toEqual([String(B.deviceId)]);
+  }
+  expect(ghost.deviceId).not.toBe(B.deviceId);
+});
+
+it("does not show messages from a device it hasn't approved", async () => {
+  const { a, b, A } = await pair();
+  await A.send(b, "one");
+  const second = await client(b);
+  await second.send(a, "from new device");
+  await A.sync();
+  expect((await A.read(b)).at(-1)).toBe("!untrusted-sender");
+  const devices = (await a.get(`/devices/with/${b.user.id}`)).data.contact;
+  await A.trustStore.acceptWithoutVerifying(b.user.id, devices);
+  expect((await A.read(b)).at(-1)).toBe("from new device");
+});
+
+it("hands out each one-time key once, then still works without", async () => {
+  const { a, B } = await pair();
+  const seen = new Set<number>();
+  for (let i = 0; i < 22; i++) {
+    await s.pg.query("DELETE FROM chat_rate_limits");
+    const { data, status } = await a.post(`/devices/${B.deviceId}/bundle`);
+    expect(status).toBe(200);
+    if (data.oneTimePreKey) seen.add(data.oneTimePreKey.keyId);
+  }
+  expect(seen.size).toBe(20);
+});
+
+it("refuses payloads for strangers' devices and from removed ones", async () => {
+  const { b, A } = await pair();
+  const record = await A.queue(b, "x");
+  const { input } = record;
+  const bad = {
+    ...input,
+    payload: {
+      ...input.payload,
+      recipients: { 9999: Object.values(input.payload.recipients)[0] },
+    },
+  };
+  const a = (await A.flush()).sent[0];
+  expect(a).toBeDefined();
+  await s.pg.query("DELETE FROM chat_messages");
+  const alice = s.browser();
+  await alice.post("/auth/login", {
+    email: "alice@example.com",
+    password: "pw-alice-12345",
+  });
+  expect((await alice.post("/messages", bad)).status).toBe(400);
+  expect((await alice.call("DELETE", `/devices/${A.deviceId}`)).status).toBe(200);
+  expect((await alice.post("/messages", input)).status).toBe(403);
+});
+
+const lookups = (c: Awaited<ReturnType<typeof client>>) =>
+  c.net.calls.filter((call) => call.startsWith("GET /devices/with/")).length;
+
+it("asks for devices once for a burst of messages", async () => {
+  const { b, A } = await pair();
+  A.net.calls.length = 0;
+  await Promise.all(Array.from({ length: 10 }, (_, i) => A.queue(b, `m${i}`)));
+  expect(lookups(A)).toBe(1);
+  const now = Date.now;
+  Date.now = () => now() + 31_000;
+  try {
+    await A.queue(b, "later");
+  } finally {
+    Date.now = now;
+  }
+  expect(lookups(A)).toBe(2);
+});
+
+it("does not remember a failed device lookup", async () => {
+  const { b, A } = await pair();
+  A.net.down = true;
+  await expect(A.queue(b, "x")).rejects.toThrow();
+  A.net.down = false;
+  await A.send(b, "x");
+});
+
+it("asks again for a sender it has no record of", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "one");
+  await B.sync();
+  // Remembers a list from before the second device existed.
+  await B.queue(a, "reply");
+  const second = await client(a);
+  await second.send(b, "from a new device");
+  B.net.calls.length = 0;
+  await B.sync({ overlap: false });
+  expect(lookups(B)).toBe(1);
+  expect((await B.read(a)).at(-1)).toBe("!untrusted-sender");
+});
+
+it("recovers after a device it remembers was removed", async () => {
+  const { b, A, B } = await pair();
+  await A.send(b, "one");
+  const bob = s.browser();
+  await bob.post("/auth/login", { email: b.email, password: "pw-bob-12345" });
+  await bob.call("DELETE", `/devices/${B.deviceId}`);
+  expect((await A.send(b, "two")).rejected).toHaveLength(1);
+  await expect(A.queue(b, "three")).rejects.toThrow("hasn't set up a device");
+});
+
+it("announces device changes to the person and their friends only", async () => {
+  const { a, b, B } = await pair();
+  const stranger = await s.member("carol");
+  s.events.length = 0;
+  await client(a);
+  const told = () =>
+    s.events
+      .filter((e) => e.event === "devices")
+      .map((e) => e.channel)
+      .sort();
+  expect(told()).toEqual([a, b].map(({ user }) => `private-user__${user.id}`).sort());
+  expect(told()).not.toContain(`private-user__${stranger.user.id}`);
+  s.events.length = 0;
+  await b.call("DELETE", `/devices/${B.deviceId}`);
+  expect(told()).toHaveLength(2);
+});
+
+it("lets the sending tab recognise its own echo", async () => {
+  const { b, A } = await pair();
+  const sending: string[] = [];
+  s.events.length = 0;
+  const record = await A.queue(b, "x");
+  await A.engine.flushOutbox((id) => {
+    // Before it is sent, because the echo can come before the answer.
+    expect(s.events.some((e) => e.event === "message")).toBe(false);
+    sending.push(id);
+  });
+  expect(sending).toEqual([record.id]);
+  for (const event of s.events.filter((e) => e.event === "message")) {
+    expect(event.data).toMatchObject({ clientMessageId: record.id });
+  }
+});
+
+it("fetches only what is new without the overlap", async () => {
+  const { b, A, B } = await pair();
+  for (const body of ["one", "two", "three"]) await A.send(b, body);
+  const { cursor } = await B.syncFully();
+  await A.send(b, "four");
+  const seen: number[] = [];
+  await B.syncFully({ after: cursor, overlap: false, onMessage: ({ id }) => seen.push(id) });
+  expect(seen).toHaveLength(1);
+  seen.length = 0;
+  await B.syncFully({ after: cursor, overlap: true, onMessage: ({ id }) => seen.push(id) });
+  expect(seen).toHaveLength(4);
+});
+
+it("gives each tab everything, however far another tab has got", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "before");
+  const { cursor } = await B.syncFully();
+  await A.send(b, "while apart");
+  // The first tab takes it and moves the place they share.
+  await B.syncFully({ after: cursor, overlap: false });
+  // The second tab still gets it.
+  const second = await B.syncFully({ after: cursor, overlap: false });
+  expect(second.fresh).toHaveLength(1);
+  expect(await B.read(a)).toEqual(["before", "while apart"]);
+  // And a tab that is behind never moves the shared place back.
+  expect(await B.cryptoStore.getSyncCursor()).toBe(second.cursor);
+  await B.syncFully({ after: 0, overlap: false });
+  expect(await B.cryptoStore.getSyncCursor()).toBe(second.cursor);
+});
+
+it("finds a message whose id came late by looking back", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "late");
+  await A.send(b, "early");
+  // As if the first were not committed yet when the second was read.
+  const { rows } = await s.pg.query<any>("SELECT * FROM chat_messages ORDER BY id LIMIT 1");
+  await s.pg.query("DELETE FROM chat_messages WHERE id = $1", [rows[0].id]);
+  const { cursor } = await B.syncFully({ overlap: false });
+  const [row] = rows;
+  await s.pg.query(
+    "INSERT INTO chat_messages (id, sender_id, recipient_id, content, protocol_version, client_message_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    [
+      row.id,
+      row.sender_id,
+      row.recipient_id,
+      row.content,
+      row.protocol_version,
+      row.client_message_id,
+      row.created_at,
+    ],
+  );
+  const seen: number[] = [];
+  const onMessage = ({ id }: { id: number }) => seen.push(id);
+  await B.syncFully({ after: cursor, overlap: false, onMessage });
+  expect(seen).toHaveLength(0);
+  await B.syncFully({ after: cursor, overlap: true, onMessage });
+  expect(seen).toContain(row.id);
+  expect(await B.read(a)).toEqual(["late", "early"]);
+});
+
+it("sends messages queued in the same instant in order", async () => {
+  const { a, b, A, B } = await pair();
+  const now = Date.now();
+  const clock = Date.now;
+  Date.now = () => now;
+  const expected = Array.from({ length: 30 }, (_, i) => `m${i}`);
+  try {
+    for (const body of expected) await A.queue(b, body);
+  } finally {
+    Date.now = clock;
+  }
+  await A.flush();
+  await B.sync();
+  expect(await B.read(a)).toEqual(expected);
+});
+
+it("does not download what this device sent when it starts again", async () => {
+  const { a, b, A, B } = await pair();
+  await B.send(a, "hello");
+  await A.sync();
+  for (let i = 0; i < 130; i++) {
+    if (i % 100 === 0) await s.pg.query("DELETE FROM chat_rate_limits");
+    await A.send(b, `m${i}`);
+  }
+  await B.sync();
+  await B.send(a, "reply");
+  const seen: number[] = [];
+  const { cursor, fresh } = await A.syncFully({ onMessage: ({ id }) => seen.push(id) });
+  // The overlap reaches back no further than messages of its own.
+  expect(fresh).toHaveLength(1);
+  expect(seen.length).toBeLessThanOrEqual(2);
+  expect(await A.cryptoStore.getSyncCursor()).toBe(cursor);
+  expect((await A.read(b)).at(-1)).toBe("reply");
+  // Another device of the same person still gets all of it.
+  const { data } = await a.get(`/messages/sync?after=0&except=${A.deviceId + 1000}`);
+  expect(data.messages).toHaveLength(100);
+}, 60_000);
