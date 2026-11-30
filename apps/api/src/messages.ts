@@ -1,5 +1,9 @@
 import type { SendMessageInput } from "@chat/core/types";
-import { isRatchetMessagePayload, isRatchetRecipientPayload } from "@chat/core/wire-format";
+import {
+  isRatchetMessagePayload,
+  isRatchetRecipientPayload,
+  parseStoredMessagePayload,
+} from "@chat/core/wire-format";
 import { and, asc, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
 
@@ -86,7 +90,7 @@ messageRoutes.post("/messages", requireVerified, async (c) => {
   const row = inserted ?? (await alreadySent());
 
   // Ids only: ciphertext for many devices would exceed Pusher's event limit.
-  const event = { id: row.id, senderId: me, recipientId: receiverId };
+  const event = { id: row.id, senderId: me, recipientId: receiverId, clientMessageId };
   await Promise.all([me, receiverId].map((user) => notify(services, user, "message", event)));
   return c.json(toMessage(row));
 });
@@ -120,34 +124,46 @@ messageRoutes.get("/messages", requireVerified, async (c) => {
   });
 });
 
+function senderDeviceOf(content: string) {
+  const payload = parseStoredMessagePayload(content);
+  return isRatchetMessagePayload(payload) ? payload.senderDeviceId : null;
+}
+
 messageRoutes.get("/messages/sync", requireVerified, async (c) => {
   const me = c.get("user").id;
   const after = c.req.query("after") ?? "0";
+  const from = after === "0" ? 0 : id(after);
   const rows = await c
     .get("services")
     .db.select()
     .from(messages)
-    .where(
-      and(
-        or(eq(messages.senderId, me), eq(messages.recipientId, me)),
-        gt(messages.id, after === "0" ? 0 : id(after)),
-      ),
-    )
+    .where(and(or(eq(messages.senderId, me), eq(messages.recipientId, me)), gt(messages.id, from)))
     .orderBy(asc(messages.id))
     .limit(SYNC_PAGE);
+
+  // A device has its own messages already, and needs only to get past them.
+  const except = c.req.query("except");
+  const skipped = except === undefined ? null : id(except);
 
   // Large messages could otherwise exceed Vercel's response limit.
   const page: ReturnType<typeof toMessage>[] = [];
   let size = 0;
+  let scanned = 0;
+  let cursor = from;
   for (const row of rows) {
-    size += row.content.length;
-    if (page.length > 0 && size > 2 * MAX_PAYLOAD) {
-      break;
+    if (skipped === null || row.senderId !== me || senderDeviceOf(row.content) !== skipped) {
+      size += row.content.length;
+      if (page.length > 0 && size > 2 * MAX_PAYLOAD) {
+        break;
+      }
+      page.push(toMessage(row));
     }
-    page.push(toMessage(row));
+    scanned += 1;
+    cursor = row.id;
   }
   return c.json({
     messages: page,
-    done: rows.length < SYNC_PAGE && page.length === rows.length,
+    cursor,
+    done: rows.length < SYNC_PAGE && scanned === rows.length,
   });
 });

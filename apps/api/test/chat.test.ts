@@ -24,8 +24,9 @@ async function client(member: Member) {
   const { encodeBase64 } = await import("@chat/core/encoding");
   await getCryptoDB();
 
-  const net = { down: false, dropReply: false };
+  const net = { down: false, dropReply: false, calls: [] as string[] };
   const call = async (method: string, path: string, data?: unknown) => {
+    net.calls.push(`${method} ${path}`);
     if (net.down) throw new ApiError(0, "offline");
     const r = await member.call(method, path, data);
     if (net.dropReply) throw new ApiError(0, "reply lost");
@@ -39,7 +40,8 @@ async function client(member: Member) {
     addOneTimePreKeys: (id, keys) => call("POST", `/devices/${id}/one-time-keys`, { keys }),
     rotateSignedPreKey: (id, key) => call("POST", `/devices/${id}/signed-pre-key`, key),
     sendMessage: (input) => call("POST", "/messages", input),
-    syncMessages: (after) => call("GET", `/messages/sync?after=${after}`),
+    syncMessages: (after, except) =>
+      call("GET", `/messages/sync?after=${after}${except ? `&except=${except}` : ""}`),
   });
 
   const signing = P.generateEd25519KeyPair();
@@ -91,7 +93,11 @@ async function client(member: Member) {
       await queue(to, body);
       return engine.flushOutbox();
     },
-    sync: () => engine.syncMessages(me),
+    cryptoStore,
+    sync: async (options?: Parameters<typeof engine.syncMessages>[1]) =>
+      (await engine.syncMessages(me, options)).fresh,
+    syncFully: (options?: Parameters<typeof engine.syncMessages>[1]) =>
+      engine.syncMessages(me, options),
     read: async (contact: Member, change = (m: any) => m): Promise<string[]> => {
       const out: any[] = [];
       let before = "";
@@ -235,6 +241,7 @@ it("never sends to a device injected after first contact", async () => {
   const { b, A, B } = await pair();
   await A.send(b, "one");
   const ghost = await client(b);
+  A.engine.deviceDirectory.forget();
   await A.send(b, "two");
   const { rows } = await s.pg.query<{ content: string }>(
     "SELECT content FROM chat_messages ORDER BY id",
@@ -292,3 +299,184 @@ it("refuses payloads for strangers' devices and from removed ones", async () => 
   expect((await alice.call("DELETE", `/devices/${A.deviceId}`)).status).toBe(200);
   expect((await alice.post("/messages", input)).status).toBe(403);
 });
+
+const lookups = (c: Awaited<ReturnType<typeof client>>) =>
+  c.net.calls.filter((call) => call.startsWith("GET /devices/with/")).length;
+
+it("asks for devices once for a burst of messages", async () => {
+  const { b, A } = await pair();
+  A.net.calls.length = 0;
+  await Promise.all(Array.from({ length: 10 }, (_, i) => A.queue(b, `m${i}`)));
+  expect(lookups(A)).toBe(1);
+  const now = Date.now;
+  Date.now = () => now() + 31_000;
+  try {
+    await A.queue(b, "later");
+  } finally {
+    Date.now = now;
+  }
+  expect(lookups(A)).toBe(2);
+});
+
+it("does not remember a failed device lookup", async () => {
+  const { b, A } = await pair();
+  A.net.down = true;
+  await expect(A.queue(b, "x")).rejects.toThrow();
+  A.net.down = false;
+  await A.send(b, "x");
+});
+
+it("asks again for a sender it has no record of", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "one");
+  await B.sync();
+  // Remembers a list from before the second device existed.
+  await B.queue(a, "reply");
+  const second = await client(a);
+  await second.send(b, "from a new device");
+  B.net.calls.length = 0;
+  await B.sync({ overlap: false });
+  expect(lookups(B)).toBe(1);
+  expect((await B.read(a)).at(-1)).toBe("!untrusted-sender");
+});
+
+it("recovers after a device it remembers was removed", async () => {
+  const { b, A, B } = await pair();
+  await A.send(b, "one");
+  const bob = s.browser();
+  await bob.post("/auth/login", { email: b.email, password: "pw-bob-12345" });
+  await bob.call("DELETE", `/devices/${B.deviceId}`);
+  expect((await A.send(b, "two")).rejected).toHaveLength(1);
+  await expect(A.queue(b, "three")).rejects.toThrow("hasn't set up a device");
+});
+
+it("announces device changes to the person and their friends only", async () => {
+  const { a, b, B } = await pair();
+  const stranger = await s.member("carol");
+  s.events.length = 0;
+  await client(a);
+  const told = () =>
+    s.events
+      .filter((e) => e.event === "devices")
+      .map((e) => e.channel)
+      .sort();
+  expect(told()).toEqual([a, b].map(({ user }) => `private-user__${user.id}`).sort());
+  expect(told()).not.toContain(`private-user__${stranger.user.id}`);
+  s.events.length = 0;
+  await b.call("DELETE", `/devices/${B.deviceId}`);
+  expect(told()).toHaveLength(2);
+});
+
+it("lets the sending tab recognise its own echo", async () => {
+  const { b, A } = await pair();
+  const sending: string[] = [];
+  s.events.length = 0;
+  const record = await A.queue(b, "x");
+  await A.engine.flushOutbox((id) => {
+    // Before it is sent, because the echo can come before the answer.
+    expect(s.events.some((e) => e.event === "message")).toBe(false);
+    sending.push(id);
+  });
+  expect(sending).toEqual([record.id]);
+  for (const event of s.events.filter((e) => e.event === "message")) {
+    expect(event.data).toMatchObject({ clientMessageId: record.id });
+  }
+});
+
+it("fetches only what is new without the overlap", async () => {
+  const { b, A, B } = await pair();
+  for (const body of ["one", "two", "three"]) await A.send(b, body);
+  const { cursor } = await B.syncFully();
+  await A.send(b, "four");
+  const seen: number[] = [];
+  await B.syncFully({ after: cursor, overlap: false, onMessage: ({ id }) => seen.push(id) });
+  expect(seen).toHaveLength(1);
+  seen.length = 0;
+  await B.syncFully({ after: cursor, overlap: true, onMessage: ({ id }) => seen.push(id) });
+  expect(seen).toHaveLength(4);
+});
+
+it("gives each tab everything, however far another tab has got", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "before");
+  const { cursor } = await B.syncFully();
+  await A.send(b, "while apart");
+  // The first tab takes it and moves the place they share.
+  await B.syncFully({ after: cursor, overlap: false });
+  // The second tab still gets it.
+  const second = await B.syncFully({ after: cursor, overlap: false });
+  expect(second.fresh).toHaveLength(1);
+  expect(await B.read(a)).toEqual(["before", "while apart"]);
+  // And a tab that is behind never moves the shared place back.
+  expect(await B.cryptoStore.getSyncCursor()).toBe(second.cursor);
+  await B.syncFully({ after: 0, overlap: false });
+  expect(await B.cryptoStore.getSyncCursor()).toBe(second.cursor);
+});
+
+it("finds a message whose id came late by looking back", async () => {
+  const { a, b, A, B } = await pair();
+  await A.send(b, "late");
+  await A.send(b, "early");
+  // As if the first were not committed yet when the second was read.
+  const { rows } = await s.pg.query<any>("SELECT * FROM chat_messages ORDER BY id LIMIT 1");
+  await s.pg.query("DELETE FROM chat_messages WHERE id = $1", [rows[0].id]);
+  const { cursor } = await B.syncFully({ overlap: false });
+  const [row] = rows;
+  await s.pg.query(
+    "INSERT INTO chat_messages (id, sender_id, recipient_id, content, protocol_version, client_message_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    [
+      row.id,
+      row.sender_id,
+      row.recipient_id,
+      row.content,
+      row.protocol_version,
+      row.client_message_id,
+      row.created_at,
+    ],
+  );
+  const seen: number[] = [];
+  const onMessage = ({ id }: { id: number }) => seen.push(id);
+  await B.syncFully({ after: cursor, overlap: false, onMessage });
+  expect(seen).toHaveLength(0);
+  await B.syncFully({ after: cursor, overlap: true, onMessage });
+  expect(seen).toContain(row.id);
+  expect(await B.read(a)).toEqual(["late", "early"]);
+});
+
+it("sends messages queued in the same instant in order", async () => {
+  const { a, b, A, B } = await pair();
+  const now = Date.now();
+  const clock = Date.now;
+  Date.now = () => now;
+  const expected = Array.from({ length: 30 }, (_, i) => `m${i}`);
+  try {
+    for (const body of expected) await A.queue(b, body);
+  } finally {
+    Date.now = clock;
+  }
+  await A.flush();
+  await B.sync();
+  expect(await B.read(a)).toEqual(expected);
+});
+
+it("does not download what this device sent when it starts again", async () => {
+  const { a, b, A, B } = await pair();
+  await B.send(a, "hello");
+  await A.sync();
+  for (let i = 0; i < 130; i++) {
+    if (i % 100 === 0) await s.pg.query("DELETE FROM chat_rate_limits");
+    await A.send(b, `m${i}`);
+  }
+  await B.sync();
+  await B.send(a, "reply");
+  const seen: number[] = [];
+  const { cursor, fresh } = await A.syncFully({ onMessage: ({ id }) => seen.push(id) });
+  // The overlap reaches back no further than messages of its own.
+  expect(fresh).toHaveLength(1);
+  expect(seen.length).toBeLessThanOrEqual(2);
+  expect(await A.cryptoStore.getSyncCursor()).toBe(cursor);
+  expect((await A.read(b)).at(-1)).toBe("reply");
+  // Another device of the same person still gets all of it.
+  const { data } = await a.get(`/messages/sync?after=0&except=${A.deviceId + 1000}`);
+  expect(data.messages).toHaveLength(100);
+}, 60_000);

@@ -7,7 +7,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { toast } from "solid-sonner";
 
 import { api } from "@/api";
-import { chat } from "@/chat";
+import { chat, onDelivery } from "@/chat";
 import { Avatar } from "@/components/ui/avatar";
 import { Loader2 } from "@/components/ui/icons";
 import { initial } from "@/lib/utils";
@@ -122,11 +122,7 @@ function VirtualRow(props: {
   );
 }
 
-export const MessagesComp = (props: {
-  friend: Friend;
-  sessionUser: SafeUser;
-  trustVersion: number;
-}) => {
+export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) => {
   let scroller!: HTMLDivElement;
   const [items, setItems] = createSignal<Shown[]>([]);
   const [pending, setPending] = createSignal<OutboxRecord[]>([]);
@@ -167,59 +163,71 @@ export const MessagesComp = (props: {
     setItems(loaded);
   };
 
-  createEffect(
-    () => ({
-      revision: chat.revision,
-      trustVersion: props.trustVersion,
-      contactId: props.friend.id,
-      userId: props.sessionUser.id,
+  const showPending = async (contactId: number) => {
+    const outbox = await sessionStore.listOutbox().catch(() => []);
+    setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+  };
+
+  const ids = createMemo(() => ({ contactId: props.friend.id, userId: props.sessionUser.id }), {
+    equals: (a, b) => a.contactId === b.contactId && a.userId === b.userId,
+  });
+
+  // From here on, whatever arrives or is sent is shown without fetching it.
+  let isLoaded = false;
+  createEffect(ids, ({ contactId, userId }) =>
+    onDelivery((messages) => {
+      const theirs = messages.filter(
+        ({ senderId, recipientId }) => senderId === contactId || recipientId === contactId,
+      );
+      void (async () => {
+        if (theirs.length > 0) {
+          commit(await decrypt(theirs, userId, contactId));
+        }
+        await showPending(contactId);
+      })();
     }),
-    ({ revision, contactId, userId }) => {
-      // Wait for the first sync, which decrypts everything in order.
-      if (revision === 0) {
+  );
+
+  // The newest page, once: the first sync decrypts everything in order.
+  createEffect(
+    () => ({ ...ids(), revision: chat.revision }),
+    ({ contactId, userId, revision }) => {
+      if (revision === 0 || isLoaded) {
         return undefined;
       }
       let cancelled = false;
-
+      isLoaded = true;
       const load = async () => {
         try {
-          const newest = loaded.at(-1)?.message?.id ?? 0;
-          const isFirst = newest === 0;
-          let page = await api.messages(contactId);
-          const firstPageHasMore = page.hasMore;
-          const fetched = [...page.messages];
-          // Catch up without leaving a hole, however long we were away.
-          // oxlint-disable-next-line no-unmodified-loop-condition
-          while (!isFirst && page.hasMore && page.messages[0].id > newest) {
-            page = await api.messages(contactId, page.messages[0].id);
-            fetched.unshift(...page.messages);
-          }
-          // Failed messages are retried: the devices may be trusted by now.
-          const failed = loaded.flatMap((item) =>
-            item.failed && item.message ? [item.message] : [],
-          );
-          const shown = await decrypt([...failed, ...fetched], userId, contactId);
-          const outbox = await sessionStore.listOutbox();
-          if (!cancelled) {
-            commit(shown);
-            setPending(outbox.filter(({ input }) => input.receiverId === contactId));
-            if (isFirst) {
-              setHasMore(firstPageHasMore);
-            }
-          }
+          const page = await api.messages(contactId);
+          const shown = await decrypt(page.messages, userId, contactId);
+          commit(shown);
+          setHasMore(page.hasMore);
         } catch {
-          const outbox = await sessionStore.listOutbox().catch(() => []);
-          if (!cancelled) {
-            setPending(outbox.filter(({ input }) => input.receiverId === contactId));
-          }
+          // Tried again with the next change.
+          isLoaded = false;
+        }
+        if (!cancelled) {
+          await showPending(contactId);
         }
       };
-
       void load();
       return () => {
         cancelled = true;
       };
     },
+  );
+
+  // Who is trusted may have changed, so what failed is tried again.
+  createEffect(
+    () => ({ ...ids(), retries: chat.retries }),
+    ({ contactId, userId }) => {
+      const failed = loaded.flatMap((item) => (item.failed && item.message ? [item.message] : []));
+      if (failed.length > 0) {
+        void decrypt(failed, userId, contactId).then(commit);
+      }
+    },
+    { defer: true },
   );
 
   const fetchPrevious = async () => {

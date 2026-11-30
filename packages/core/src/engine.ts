@@ -1,4 +1,5 @@
 import { cryptoStore } from "@chat/core/crypto-store";
+import { createDeviceDirectory } from "@chat/core/device-directory";
 import {
   initRatchetAsInitiator,
   initRatchetAsResponder,
@@ -67,6 +68,7 @@ let configuredTransport: ChatTransport | null = null;
 
 export function configureTransport(transport: ChatTransport) {
   configuredTransport = transport;
+  deviceDirectory.forget();
 }
 
 function api(): ChatTransport {
@@ -75,6 +77,11 @@ function api(): ChatTransport {
   }
   return configuredTransport;
 }
+
+/** Who has which devices, asked of the server as rarely as possible. */
+export const deviceDirectory = createDeviceDirectory((contactId) =>
+  api().getChatDevices(contactId),
+);
 
 export class DecryptionError extends Error {
   readonly reason: DecryptionFailureReason;
@@ -340,7 +347,7 @@ async function decryptRatchetConversationMessage(
     if (!pin && message.senderId === contactId && contactId !== currentUserId) {
       // First message from this contact's device. Our own other devices never
       // get this: the server could add one to read everything we send.
-      const current = await api().getChatDevices(contactId);
+      const current = await deviceDirectory.including(contactId, senderDeviceId);
       await trustStore.trustOnFirstUse(
         contactId,
         // All of them: whichever device introduced the passkey must be seen
@@ -351,7 +358,7 @@ async function decryptRatchetConversationMessage(
     }
     if (!pin && message.senderId === currentUserId) {
       // Our own device: accepted only if our passkey approved it.
-      const current = await api().getChatDevices(contactId);
+      const current = await deviceDirectory.including(contactId, senderDeviceId);
       await trustStore.trustCertifiedOwnDevices(current.own);
       pin = (await loadTrustContext()).pins.get(senderDeviceId);
     }
@@ -635,7 +642,7 @@ export async function resolveMessageTargets(contact: {
   id: number;
   username: string | null;
 }): Promise<TrustedDevice[]> {
-  const current = await api().getChatDevices(contact.id);
+  const current = await deviceDirectory.get(contact.id);
 
   const name = contact.username ?? "This person";
   const capable = current.contact.filter((device) => deviceKeys(device));
@@ -667,6 +674,14 @@ export async function resolveMessageTargets(contact: {
     .filter((pin): pin is TrustedDevice => pin !== undefined);
 }
 
+let lastCreatedAt = 0;
+
+/** Never the same twice, because the outbox is sent in this order. */
+function nextCreatedAt() {
+  lastCreatedAt = Math.max(Date.now(), lastCreatedAt + 1);
+  return lastCreatedAt;
+}
+
 /**
  * Encrypts a message and stores it in the outbox. Once this returns, the
  * message survives a crash, and resending it resends the same ciphertext.
@@ -679,7 +694,7 @@ export async function queueMessage(
   const senderDeviceId = await getOwnDeviceId();
   const targets = await resolveMessageTargets(contact);
   const id = globalThis.crypto.randomUUID();
-  const createdAt = Date.now();
+  const createdAt = nextCreatedAt();
   const plaintext = sealEnvelope({
     id,
     from: currentUserId,
@@ -747,10 +762,13 @@ export interface OutboxResult {
  * Sends everything waiting, oldest first. Resending is safe: the server stores
  * each client message id once. Stops at the first temporary failure.
  */
-export async function flushOutbox(): Promise<OutboxResult> {
+export async function flushOutbox(
+  onSending?: (clientMessageId: string) => void,
+): Promise<OutboxResult> {
   return withLock("chat-outbox", async () => {
     const result: OutboxResult = { sent: [], rejected: [] };
     for (const record of await sessionStore.listOutbox()) {
+      onSending?.(record.id);
       try {
         const message = await api().sendMessage(record.input);
         await sessionStore.completeOutbox(record, record.input.senderDeviceId, message.id);
@@ -759,12 +777,25 @@ export async function flushOutbox(): Promise<OutboxResult> {
         if (!(error instanceof ApiError) || !error.permanent) {
           break;
         }
+        // It may have been refused over a device that is gone by now.
+        deviceDirectory.forget(record.input.receiverId);
         await sessionStore.removeFromOutbox(record.id);
         result.rejected.push({ record, reason: error.message });
       }
     }
     return result;
   });
+}
+
+export interface SyncOptions {
+  /**
+   * Where the caller got to. Each tab has its own place: the stored one is
+   * shared, and another tab moves it past messages this one hasn't seen.
+   */
+  after?: number;
+  /** Whether to look again a little further back, for ids that came late. */
+  overlap?: boolean;
+  onMessage?: (message: Message) => void;
 }
 
 /**
@@ -774,15 +805,22 @@ export async function flushOutbox(): Promise<OutboxResult> {
  */
 export async function syncMessages(
   currentUserId: number,
-  onMessage?: (message: Message) => void,
-): Promise<Message[]> {
+  { after, overlap = true, onMessage }: SyncOptions = {},
+): Promise<{ fresh: Message[]; cursor: number }> {
   return withLock("chat-sync", async () => {
-    const start = await cryptoStore.getSyncCursor();
+    const stored = await cryptoStore.getSyncCursor();
+    const start = Math.min(after ?? stored, stored);
+    // A tab that is only starting shows nothing yet, and this device has kept
+    // what it sent. Later, another tab of it may have sent something.
+    const exceptDevice = after === undefined ? await getOwnDeviceId() : undefined;
     const fresh: Message[] = [];
-    let cursor = Math.max(0, start - SYNC_OVERLAP);
+    let cursor = overlap ? Math.max(0, start - SYNC_OVERLAP) : start;
+    let reached = start;
 
     for (;;) {
-      const page = await api().syncMessages(cursor);
+      const before = cursor;
+      const page = await api().syncMessages(cursor, exceptDevice);
+
       for (const message of page.messages) {
         const contactId =
           message.senderId === currentUserId ? message.recipientId : message.senderId;
@@ -805,11 +843,13 @@ export async function syncMessages(
         }
         cursor = Math.max(cursor, message.id);
       }
-      if (cursor > start) {
-        await cryptoStore.saveSyncCursor(cursor);
+      cursor = Math.max(cursor, page.cursor);
+      reached = Math.max(reached, cursor);
+      if (reached > stored) {
+        await cryptoStore.saveSyncCursor(reached);
       }
-      if (page.done || page.messages.length === 0) {
-        return fresh;
+      if (page.done || cursor === before) {
+        return { fresh, cursor: reached };
       }
     }
   });

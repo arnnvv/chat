@@ -17,7 +17,8 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
       contactId: props.friend.id,
       currentUserId: member().id,
       // Not before the first sync: this must not decrypt out of order.
-      synced: chat.revision > 0 && chat.revision,
+      synced: chat.revision > 0,
+      retries: chat.retries,
     }),
     ({ message, contactId, currentUserId, synced }) => {
       if (!message || !synced) return undefined;

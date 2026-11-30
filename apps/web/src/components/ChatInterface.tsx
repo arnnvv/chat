@@ -1,9 +1,9 @@
+import { deviceDirectory } from "@chat/core/engine";
 import { loadTrustContext, type TrustContext, trustStateFor } from "@chat/core/trust-store";
 import type { ChatDevices, Friend } from "@chat/core/types";
 import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 
-import { transport } from "@/api";
-import { chat } from "@/chat";
+import { chat, retryUnreadable } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
 import { DeviceVerificationModal } from "@/components/DeviceVerificationModal";
 import { MessagesComp } from "@/components/MessagesComp";
@@ -26,12 +26,13 @@ export function ChatInterface(props: { friend: Friend }) {
     devicesLoaded: false,
     trust: null,
   });
-  const [trustVersion, setTrustVersion] = createSignal(0);
   const [isReviewing, setIsReviewing] = createSignal(false);
 
-  const refreshTrustOf = async (contactId: number) => {
+  const refreshTrustOf = async (contactId: number, isFresh = false) => {
     const [devices, trust] = await Promise.all([
-      transport.getChatDevices(contactId).catch(() => null),
+      (isFresh ? deviceDirectory.refresh(contactId) : deviceDirectory.get(contactId)).catch(
+        () => null,
+      ),
       loadTrustContext(),
     ]);
     setSecurity((current) => ({
@@ -45,7 +46,7 @@ export function ChatInterface(props: { friend: Friend }) {
 
   // Pick up devices added since the page loaded.
   createEffect(
-    () => ({ id: props.friend.id, revision: chat.revision }),
+    () => ({ id: props.friend.id, revision: chat.revision, retries: chat.retries }),
     ({ id }) => {
       void refreshTrustOf(id);
     },
@@ -111,11 +112,12 @@ export function ChatInterface(props: { friend: Friend }) {
   const handleVerified = async () => {
     setIsReviewing(false);
     await refreshTrust();
-    setTrustVersion((version) => version + 1);
+    retryUnreadable();
   };
 
   const openSecurity = async () => {
-    await refreshTrust();
+    // What is about to be compared or trusted must not be an earlier answer.
+    await refreshTrustOf(props.friend.id, true);
     setIsReviewing(true);
   };
 
@@ -182,7 +184,7 @@ export function ChatInterface(props: { friend: Friend }) {
         )}
       </Show>
 
-      <MessagesComp friend={props.friend} sessionUser={member()} trustVersion={trustVersion()} />
+      <MessagesComp friend={props.friend} sessionUser={member()} />
       <ChatInput
         receiver={props.friend}
         sessionId={member().id}

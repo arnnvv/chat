@@ -97,5 +97,6 @@ export const transport: ChatTransport = {
     await post(`/devices/${id}/signed-pre-key`, key);
   },
   sendMessage: (input) => post("/messages", input),
-  syncMessages: (after) => get(`/messages/sync?after=${after}`),
+  syncMessages: (after, exceptDevice) =>
+    get(`/messages/sync?after=${after}${exceptDevice ? `&except=${exceptDevice}` : ""}`),
 };

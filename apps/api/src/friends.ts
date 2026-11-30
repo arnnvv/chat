@@ -42,12 +42,8 @@ export async function areFriends(services: Services, a: number, b: number) {
   return row !== undefined;
 }
 
-export const friends = new Hono<Env>();
-
-friends.get("/friends", requireVerified, async (c) => {
-  const { db } = c.get("services");
-  const me = c.get("user").id;
-  const links = await db
+export async function friendIds(services: Services, me: number) {
+  const links = await services.db
     .select()
     .from(friendRequests)
     .where(
@@ -56,9 +52,21 @@ friends.get("/friends", requireVerified, async (c) => {
         eq(friendRequests.status, "accepted"),
       ),
     );
-  const ids = [
-    ...new Set(links.map((l) => (l.requesterId === me ? l.recipientId : l.requesterId))),
-  ];
+  return [...new Set(links.map((l) => (l.requesterId === me ? l.recipientId : l.requesterId)))];
+}
+
+/** Tells everyone who encrypts for this person to look at their devices again. */
+export async function notifyDevices(services: Services, me: number) {
+  const told = [me, ...(await friendIds(services, me))];
+  await Promise.all(told.map((userId) => notify(services, userId, "devices", { userId: me })));
+}
+
+export const friends = new Hono<Env>();
+
+friends.get("/friends", requireVerified, async (c) => {
+  const { db } = c.get("services");
+  const me = c.get("user").id;
+  const ids = await friendIds(c.get("services"), me);
   if (ids.length === 0) {
     return c.json([] satisfies Friend[]);
   }
