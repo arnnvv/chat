@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
 
 import { Pool } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-serverless";
 import { createTransport } from "nodemailer";
 import Pusher from "pusher";
 import { UTApi } from "uploadthing/server";
 
 import { env, loadConfig } from "@/config";
 import type { Services } from "@/context";
-import * as schema from "@/db/schema";
+import { createDb } from "@/db";
 
 export function createServices(): Services {
-  const pool = new Pool({ connectionString: env("DATABASE_URL") });
+  const connectionString = env("DATABASE_URL");
+  const pool = new Pool({ connectionString });
   // An idle connection dropping must not take the process down with it.
   pool.on("error", (error: Error) => console.error("Database pool:", error));
 
@@ -31,7 +31,7 @@ export function createServices(): Services {
   const uploads = new UTApi({ token: env("UPLOADTHING_TOKEN") });
 
   return {
-    db: drizzle(pool, { schema }),
+    db: createDb(connectionString, pool),
     config: loadConfig(),
     async sendMail(to, subject, text) {
       await mail.sendMail({ from: env("EMAIL"), to, subject, text });
