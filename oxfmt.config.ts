@@ -7,5 +7,5 @@ export default defineConfig({
     functions: ["cn", "cva"],
   },
   sortPackageJson: { sortScripts: true },
-  ignorePatterns: ["**/dist/**", "**/.vercel/**", ".next/**", "docs/**", "bun.lock"],
+  ignorePatterns: ["**/dist/**", "**/.vercel/**", "docs/**", "bun.lock"],
 });

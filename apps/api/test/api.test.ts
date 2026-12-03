@@ -162,7 +162,7 @@ it("evicts whoever pre-registered an email when its owner signs in", async () =>
   expect(user).toMatchObject({
     verified: true,
     password_hash: null,
-    googleId: "g1",
+    google_id: "g1",
   });
   expect((await attacker.get("/me")).status).toBe(401);
   expect(

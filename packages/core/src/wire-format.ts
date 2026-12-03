@@ -94,10 +94,7 @@ export function isRatchetMessagePayload(payload: unknown): payload is RatchetMes
   );
 }
 
-export function envelopeToTransport(
-  envelope: EncryptedEnvelope,
-  x3dh?: X3DHTransportData,
-): RatchetRecipientPayload {
+export function envelopeToTransport(envelope: EncryptedEnvelope, x3dh?: X3DHTransportData) {
   return {
     header: {
       dhPub: encodeBase64(envelope.header.dhPublicKey),
@@ -111,7 +108,7 @@ export function envelopeToTransport(
 }
 
 /** Throws if the payload is malformed; callers should validate first. */
-export function transportToEnvelope(payload: RatchetRecipientPayload): EncryptedEnvelope {
+export function transportToEnvelope(payload: RatchetRecipientPayload) {
   if (!isRatchetRecipientPayload(payload)) {
     throw new Error("Malformed ratchet message.");
   }
@@ -132,7 +129,7 @@ export function transportToEnvelope(payload: RatchetRecipientPayload): Encrypted
   };
 }
 
-export function parseStoredMessagePayload(content: string): unknown {
+export function parseStoredMessagePayload(content: string) {
   try {
     return JSON.parse(content) as unknown;
   } catch {
