@@ -103,7 +103,7 @@ export async function endSession(c: Ctx) {
   deleteCookie(c, cookieName(c), cookieOptions(c));
 }
 
-export async function currentUser(c: Ctx): Promise<UserRow | null> {
+export async function currentUser(c: Ctx) {
   const token = getCookie(c, cookieName(c));
   if (!token) {
     return null;

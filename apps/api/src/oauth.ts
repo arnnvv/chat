@@ -39,7 +39,7 @@ const ENDPOINTS = {
   },
 };
 
-async function json(url: string, init: RequestInit): Promise<unknown> {
+async function json(url: string, init: RequestInit) {
   const response = await fetch(url, {
     ...init,
     signal: AbortSignal.timeout(10_000),

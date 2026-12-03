@@ -43,7 +43,7 @@ export function openEnvelope(
     recipientId: number;
     clientMessageId: string | null;
   },
-): { body: string; sentAt: number | null } {
+) {
   if (!hasMagic(bytes)) {
     // Written by a client from before envelopes existed.
     return { body: decoder.decode(bytes), sentAt: null };
