@@ -1,14 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 
 import type { Services } from "@/context";
-import { rateLimits, sessions, type User, users } from "@/db/schema";
+import type { UserRow } from "@/db/rows";
 
-export type Env = { Variables: { services: Services; user: User } };
+export type Env = { Variables: { services: Services; user: UserRow } };
 export type Ctx = Context<Env>;
 
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -54,21 +53,14 @@ export function id(value: unknown) {
 
 /** Fixed-window limit in the database, so it holds across instances. */
 export async function limit(services: Services, key: string, max: number, seconds: number) {
-  const [row] = await services.db
-    .insert(rateLimits)
-    .values({
-      key,
-      count: 1,
-      resetAt: sql`now() + make_interval(secs => ${seconds})`,
-    })
-    .onConflictDoUpdate({
-      target: rateLimits.key,
-      set: {
-        count: sql`CASE WHEN ${rateLimits.resetAt} <= now() THEN 1 ELSE ${rateLimits.count} + 1 END`,
-        resetAt: sql`CASE WHEN ${rateLimits.resetAt} <= now() THEN now() + make_interval(secs => ${seconds}) ELSE ${rateLimits.resetAt} END`,
-      },
-    })
-    .returning({ count: rateLimits.count });
+  const [row] = await services.db<{ count: number }>`
+    INSERT INTO chat_rate_limits AS used (key, count, reset_at)
+    VALUES (${key}, 1, now() + make_interval(secs => ${seconds}))
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE WHEN used.reset_at <= now() THEN 1 ELSE used.count + 1 END,
+      reset_at = CASE WHEN used.reset_at <= now() THEN excluded.reset_at ELSE used.reset_at END
+    RETURNING count
+  `;
   if (!row || row.count > max) {
     fail(429, "Too many requests");
   }
@@ -91,10 +83,11 @@ export const cookieOptions = (c: Ctx) =>
 export async function startSession(c: Ctx, userId: number) {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_MS);
-  await c
-    .get("services")
-    .db.insert(sessions)
-    .values({ id: sha256Hex(token), userId, expiresAt });
+  const { db } = c.get("services");
+  await db`
+    INSERT INTO chat_sessions (id, user_id, expires_at)
+    VALUES (${sha256Hex(token)}, ${userId}, ${expiresAt})
+  `;
   setCookie(c, cookieName(c), token, {
     ...cookieOptions(c),
     expires: expiresAt,
@@ -104,44 +97,44 @@ export async function startSession(c: Ctx, userId: number) {
 export async function endSession(c: Ctx) {
   const token = getCookie(c, cookieName(c));
   if (token) {
-    await c
-      .get("services")
-      .db.delete(sessions)
-      .where(eq(sessions.id, sha256Hex(token)));
+    const { db } = c.get("services");
+    await db`DELETE FROM chat_sessions WHERE id = ${sha256Hex(token)}`;
   }
   deleteCookie(c, cookieName(c), cookieOptions(c));
 }
 
-export async function currentUser(c: Ctx): Promise<User | null> {
+export async function currentUser(c: Ctx) {
   const token = getCookie(c, cookieName(c));
   if (!token) {
     return null;
   }
   const { db } = c.get("services");
   const sessionId = sha256Hex(token);
-  const [row] = await db
-    .select({ user: users, session: sessions })
-    .from(sessions)
-    .innerJoin(users, eq(sessions.userId, users.id))
-    .where(eq(sessions.id, sessionId));
+  const [row] = await db<UserRow & { expires_at: Date }>`
+    SELECT u.*, s.expires_at
+    FROM chat_sessions s
+    JOIN chat_users u ON u.id = s.user_id
+    WHERE s.id = ${sessionId}
+  `;
   if (!row) {
     return null;
   }
 
-  const remaining = row.session.expiresAt.getTime() - Date.now();
+  const { expires_at, ...user } = row;
+  const remaining = expires_at.getTime() - Date.now();
   if (remaining <= 0) {
-    await db.delete(sessions).where(eq(sessions.id, sessionId));
+    await db`DELETE FROM chat_sessions WHERE id = ${sessionId}`;
     return null;
   }
   if (remaining < SESSION_MS / 2) {
     const expiresAt = new Date(Date.now() + SESSION_MS);
-    await db.update(sessions).set({ expiresAt }).where(eq(sessions.id, sessionId));
+    await db`UPDATE chat_sessions SET expires_at = ${expiresAt} WHERE id = ${sessionId}`;
     setCookie(c, cookieName(c), token, {
       ...cookieOptions(c),
       expires: expiresAt,
     });
   }
-  return row.user;
+  return user;
 }
 
 export async function requireUser(c: Ctx, next: () => Promise<void>) {

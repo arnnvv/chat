@@ -162,7 +162,7 @@ it("evicts whoever pre-registered an email when its owner signs in", async () =>
   expect(user).toMatchObject({
     verified: true,
     password_hash: null,
-    googleId: "g1",
+    google_id: "g1",
   });
   expect((await attacker.get("/me")).status).toBe(401);
   expect(
@@ -220,10 +220,13 @@ it("lets people join only their own realtime channel", async () => {
 it("keeps strangers out of chats, devices and key bundles", async () => {
   const [a, b] = [await s.member("a"), await s.member("b")];
   expect((await a.get(`/messages?with=${b.user.id}`)).status).toBe(403);
+  expect((await a.get(`/messages?with=${b.user.id}&before=oops`)).status).toBe(403);
   expect((await a.get(`/devices/with/${b.user.id}`)).status).toBe(403);
   expect((await a.post("/devices/1/bundle")).status).toBe(404);
   expect((await a.call("DELETE", "/devices/1")).status).toBe(404);
   expect((await a.get("/messages?with=1%20OR%201=1")).status).toBe(400);
+  await s.befriend(a, b);
+  expect((await a.get(`/messages?with=${b.user.id}&before=oops`)).status).toBe(400);
 });
 
 it("lets only the recipient answer a friend request, once", async () => {

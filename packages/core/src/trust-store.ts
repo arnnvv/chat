@@ -132,7 +132,7 @@ export function passkeyOf(devices: PublicDeviceInfo[]) {
   return introducedPasskey(devices)?.publicKey ?? null;
 }
 
-function toPin(device: PublicDeviceInfo, verifiedAt: number | null): TrustedDevice | null {
+function toPin(device: PublicDeviceInfo, verifiedAt: number | null) {
   const keys = deviceKeys(device);
   return keys ? { deviceId: device.id, userId: device.userId, ...keys, verifiedAt } : null;
 }
@@ -338,7 +338,7 @@ export const trustStore = {
     }),
 };
 
-export async function loadTrustContext(): Promise<TrustContext> {
+export async function loadTrustContext() {
   const db = await getCryptoDB();
   const transaction = db.transaction(
     [TRUSTED_DEVICE_STORE_NAME, TRUSTED_PASSKEY_STORE_NAME],
@@ -372,7 +372,7 @@ export function isUsable(state: DeviceTrustState) {
   return state === "verified" || state === "trusted";
 }
 
-export function trustStateFor(device: PublicDeviceInfo, context: TrustContext): DeviceTrustState {
+export function trustStateFor(device: PublicDeviceInfo, context: TrustContext) {
   const keys = deviceKeys(device);
   if (!keys) {
     return "unsupported";

@@ -190,10 +190,7 @@ async function withSessionLocks<T>(deviceIds: number[], task: () => Promise<T>):
  * key bundle is used only if its identity keys match the pinned ones. Saves
  * nothing: the caller holds the lock and commits the returned state.
  */
-async function encryptForTrustedDevice(
-  device: TrustedDevice,
-  plaintext: Uint8Array,
-): Promise<{ payload: RatchetRecipientPayload; state: DeviceSessions }> {
+async function encryptForTrustedDevice(device: TrustedDevice, plaintext: Uint8Array) {
   const identityKeys = await sessionStore.getIdentityKeys();
   if (!identityKeys) {
     throw new Error("Identity keys are unavailable on this device.");
@@ -461,9 +458,7 @@ async function decryptRatchetConversationMessage(
   return plaintext;
 }
 
-export function generateOneTimePreKeyBatch(
-  count = OPK_BATCH_SIZE,
-): Array<{ id: number; keyPair: KeyPair }> {
+export function generateOneTimePreKeyBatch(count = OPK_BATCH_SIZE) {
   return Array.from({ length: count }, () => ({
     id: generateKeyId(),
     keyPair: generateX25519KeyPair(),
@@ -609,9 +604,7 @@ async function rotateSignedPreKeyIfNeeded(
   );
 }
 
-export async function decryptConversationMessage(
-  input: DecryptConversationMessageInput,
-): Promise<{ plaintext: string; sentAt: number | null }> {
+export async function decryptConversationMessage(input: DecryptConversationMessageInput) {
   const { message, currentUserId, contactId } = input;
   const isOurs = message.senderId === currentUserId && message.recipientId === contactId;
   const isTheirs = message.senderId === contactId && message.recipientId === currentUserId;
@@ -638,10 +631,7 @@ export async function decryptConversationMessage(
  * Picks which devices a message goes to, using a fresh device list. Throws an
  * explanation the user can act on when the contact can't be reached.
  */
-export async function resolveMessageTargets(contact: {
-  id: number;
-  username: string | null;
-}): Promise<TrustedDevice[]> {
+export async function resolveMessageTargets(contact: { id: number; username: string | null }) {
   const current = await deviceDirectory.get(contact.id);
 
   const name = contact.username ?? "This person";
@@ -690,7 +680,7 @@ export async function queueMessage(
   contact: { id: number; username: string | null },
   currentUserId: number,
   body: string,
-): Promise<OutboxRecord> {
+) {
   const senderDeviceId = await getOwnDeviceId();
   const targets = await resolveMessageTargets(contact);
   const id = globalThis.crypto.randomUUID();
@@ -762,9 +752,7 @@ export interface OutboxResult {
  * Sends everything waiting, oldest first. Resending is safe: the server stores
  * each client message id once. Stops at the first temporary failure.
  */
-export async function flushOutbox(
-  onSending?: (clientMessageId: string) => void,
-): Promise<OutboxResult> {
+export async function flushOutbox(onSending?: (clientMessageId: string) => void) {
   return withLock("chat-outbox", async () => {
     const result: OutboxResult = { sent: [], rejected: [] };
     for (const record of await sessionStore.listOutbox()) {
@@ -806,7 +794,7 @@ export interface SyncOptions {
 export async function syncMessages(
   currentUserId: number,
   { after, overlap = true, onMessage }: SyncOptions = {},
-): Promise<{ fresh: Message[]; cursor: number }> {
+) {
   return withLock("chat-sync", async () => {
     const stored = await cryptoStore.getSyncCursor();
     const start = Math.min(after ?? stored, stored);

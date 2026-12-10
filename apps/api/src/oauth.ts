@@ -1,11 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
 import type { Services } from "@/context";
-import { devices, sessions, type User, users } from "@/db/schema";
+import type { UserRow } from "@/db/rows";
 import { validateIdToken } from "@/google-id-token";
 import {
   type Ctx,
@@ -40,7 +39,7 @@ const ENDPOINTS = {
   },
 };
 
-async function json(url: string, init: RequestInit): Promise<unknown> {
+async function json(url: string, init: RequestInit) {
   const response = await fetch(url, {
     ...init,
     signal: AbortSignal.timeout(10_000),
@@ -99,62 +98,57 @@ export async function upsertOAuthUser(
   services: Services,
   provider: Provider,
   profile: Profile,
-): Promise<User> {
-  const column = provider === "google" ? users.googleId : users.githubId;
-  const idField = provider === "google" ? { googleId: profile.id } : { githubId: profile.id };
+): Promise<UserRow> {
+  const googleId = provider === "google" ? profile.id : null;
+  const githubId = provider === "github" ? profile.id : null;
 
-  return services.db.transaction(async (tx) => {
-    const [known] = await tx.select().from(users).where(eq(column, profile.id));
+  return services.db.transaction(async (sql) => {
+    // The other id is null, which equals nothing.
+    const [known] = await sql<UserRow>`
+      SELECT * FROM chat_users WHERE google_id = ${googleId} OR github_id = ${githubId}
+    `;
     if (known) {
       if (known.picture === profile.picture) {
         return known;
       }
-      const [updated] = await tx
-        .update(users)
-        .set({ picture: profile.picture })
-        .where(eq(users.id, known.id))
-        .returning();
+      const [updated] = await sql<UserRow>`
+        UPDATE chat_users SET picture = ${profile.picture} WHERE id = ${known.id} RETURNING *
+      `;
       return updated;
     }
 
     const email = profile.email.toLowerCase();
-    const [existing] = await tx
-      .select()
-      .from(users)
-      .where(sql`lower(${users.email}) = ${email}`)
-      .for("update");
+    const [existing] = await sql<UserRow>`
+      SELECT * FROM chat_users WHERE lower(email) = ${email} FOR UPDATE
+    `;
     if (existing) {
       if (!existing.verified) {
         // Whoever made this account never proved they own the email. Nothing
         // of theirs may survive into the real owner's account.
-        await tx.delete(sessions).where(eq(sessions.userId, existing.id));
-        await tx.delete(devices).where(eq(devices.userId, existing.id));
+        await sql`DELETE FROM chat_sessions WHERE user_id = ${existing.id}`;
+        await sql`DELETE FROM chat_devices WHERE user_id = ${existing.id}`;
       }
-      const [linked] = await tx
-        .update(users)
-        .set({
-          ...idField,
-          verified: true,
-          picture: profile.picture,
-          ...(existing.verified ? {} : { password_hash: null }),
-        })
-        .where(eq(users.id, existing.id))
-        .returning();
+      const [linked] = await sql<UserRow>`
+        UPDATE chat_users SET
+          google_id = COALESCE(${googleId}, google_id),
+          github_id = COALESCE(${githubId}, github_id),
+          password_hash = CASE WHEN verified THEN password_hash END,
+          verified = true,
+          picture = ${profile.picture}
+        WHERE id = ${existing.id}
+        RETURNING *
+      `;
       return linked;
     }
 
     const base = `${provider}-${profile.name}`;
-    const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.username, base));
-    const [created] = await tx
-      .insert(users)
-      .values({
-        ...idField,
-        email,
-        verified: true,
-        picture: profile.picture,
-        username: taken ? `${base}-${randomToken().slice(0, 8)}` : base,
-      })
-      .returning();
+    const [taken] = await sql`SELECT id FROM chat_users WHERE username = ${base}`;
+    const username = taken ? `${base}-${randomToken().slice(0, 8)}` : base;
+    const [created] = await sql<UserRow>`
+      INSERT INTO chat_users (username, email, google_id, github_id, verified, picture)
+      VALUES (${username}, ${email}, ${googleId}, ${githubId}, true, ${profile.picture})
+      RETURNING *
+    `;
     return created;
   });
 }
