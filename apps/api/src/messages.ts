@@ -90,12 +90,12 @@ messageRoutes.get("/messages", requireVerified, async (c) => {
   const services = c.get("services");
   const me = c.get("user").id;
   const contact = id(c.req.query("with"));
-  const cursor = c.req.query("before");
-  // Ids are unique, unlike timestamps, so a page can't skip a message.
-  const before = cursor ? id(cursor) : null;
   if (!(await areFriends(services, me, contact))) {
     fail(403, "You are not allowed to access this chat.");
   }
+  const cursor = c.req.query("before");
+  // Ids are unique, unlike timestamps, so a page can't skip a message.
+  const before = cursor ? id(cursor) : null;
   const rows = await services.db<MessageRow>`
     SELECT * FROM chat_messages
     WHERE ((sender_id = ${me} AND recipient_id = ${contact})

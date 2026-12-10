@@ -12,7 +12,7 @@ beforeEach(async () => {
   s = await createServer();
 });
 
-async function client(member: Member) {
+async function client(member: Member, { duplicatePreKey = false } = {}) {
   vi.resetModules();
   globalThis.indexedDB = new IDBFactory();
   const engine = await import("@chat/core/engine");
@@ -58,6 +58,7 @@ async function client(member: Member) {
     spk.kem.publicKey,
   );
   const opks = engine.generateOneTimePreKeyBatch();
+  const registrationKeys = duplicatePreKey ? [...opks, opks[0]] : opks;
   await sessionStore.saveIdentityKeys(signing, dh);
   await sessionStore.saveSignedPreKey(spk.id, spk.pair, spk.kem, signature);
   await sessionStore.saveOneTimePreKeys(opks);
@@ -71,7 +72,7 @@ async function client(member: Member) {
       kemPublicKey: encodeBase64(spk.kem.publicKey),
       signature: encodeBase64(signature),
     },
-    oneTimePreKeys: opks.map((k) => ({
+    oneTimePreKeys: registrationKeys.map((k) => ({
       keyId: k.id,
       publicKey: encodeBase64(k.keyPair.publicKey),
     })),
@@ -132,6 +133,12 @@ async function pair() {
   await s.befriend(a, b);
   return { a, b, A: await client(a), B: await client(b) };
 }
+
+it("rolls back device registration when one-time prekey IDs are duplicated", async () => {
+  const member = await s.member("alice");
+  await expect(client(member, { duplicatePreKey: true })).rejects.toMatchObject({ status: 500 });
+  expect((await member.get("/devices")).data.devices).toEqual([]);
+});
 
 it("holds a conversation both can read, and the server can't", async () => {
   const { a, b, A, B } = await pair();

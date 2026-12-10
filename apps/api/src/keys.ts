@@ -180,7 +180,14 @@ keys.post("/devices", requireVerified, async (c) => {
     `;
     await sql`DELETE FROM chat_device_one_time_prekeys WHERE device_id = ${device.id}`;
     await replaceSignedPreKey(sql, device.id, preKey);
-    await addOneTimeKeys(sql, device.id, oneTime);
+    await sql`
+      INSERT INTO chat_device_one_time_prekeys (device_id, key_id, public_key)
+      SELECT ${device.id}::int, *
+      FROM unnest(
+        ${oneTime.map((key) => key.keyId)}::int[],
+        ${oneTime.map((key) => key.publicKey)}::text[]
+      )
+    `;
     return device.id;
   });
   await notifyDevices(services, me);
