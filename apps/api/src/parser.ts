@@ -35,7 +35,7 @@ export class ObjectParser {
     this.data = data;
   }
 
-  private get(path: string[]): unknown {
+  private get(path: string[]) {
     let value = this.data;
     for (const key of path) {
       if (typeof value !== "object" || value === null || !Object.hasOwn(value, key)) {
@@ -50,7 +50,7 @@ export class ObjectParser {
     type: "string" | "number" | "boolean" | "object" | "array",
     path: string[],
     options?: GetOptions<T>,
-  ): T | undefined {
+  ) {
     const value = this.get(path);
 
     if (value === undefined || value === null) {
@@ -76,7 +76,7 @@ export class ObjectParser {
     return this.getTyped<string>("string", path) as string;
   }
 
-  public getOptionalString(...path: string[]): string | undefined {
+  public getOptionalString(...path: string[]) {
     return this.getTyped<string>("string", path, { optional: true });
   }
 

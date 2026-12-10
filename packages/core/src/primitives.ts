@@ -37,7 +37,7 @@ export function x25519DH(privateKey: Uint8Array, publicKey: Uint8Array) {
 }
 
 /** ML-KEM-768, the post-quantum half of the handshake. */
-export function generateKemKeyPair(): KeyPair {
+export function generateKemKeyPair() {
   const { publicKey, secretKey } = ml_kem768.keygen();
   return { publicKey, privateKey: secretKey };
 }

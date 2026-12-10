@@ -23,7 +23,7 @@ export const sha256Hex = (value: string) => createHash("sha256").update(value).d
 
 export const randomToken = () => randomBytes(32).toString("base64url");
 
-export async function body(c: Ctx): Promise<Record<string, unknown>> {
+export async function body(c: Ctx) {
   const value: unknown = await c.req.json().catch(() => null);
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

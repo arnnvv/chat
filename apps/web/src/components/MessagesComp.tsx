@@ -89,7 +89,7 @@ function merge(current: Shown[], next: Shown[]) {
   return [...byId.values()].sort((a, b) => (a.message?.id ?? 0) - (b.message?.id ?? 0));
 }
 
-const fromOutbox = (record: OutboxRecord): Shown => ({
+const fromOutbox = (record: OutboxRecord) => ({
   key: record.id,
   message: null,
   mine: true,
@@ -137,7 +137,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
 
   const decrypt = (messages: Message[], currentUserId: number, contactId: number) =>
     Promise.all(
-      messages.map(async (message): Promise<Shown> => {
+      messages.map(async (message) => {
         const base = { key: keyOf(message), message, mine: message.senderId === currentUserId };
         try {
           const opened = await decryptConversationMessage({ message, currentUserId, contactId });

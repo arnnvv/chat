@@ -17,7 +17,7 @@ const text = (form: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
-async function attempt(task: () => Promise<{ message: string }>): Promise<ActionResult> {
+async function attempt(task: () => Promise<{ message: string }>) {
   try {
     return { success: true, message: (await task()).message };
   } catch (error) {
@@ -70,7 +70,7 @@ export const resendOTPForgotPassword = (email: string) => attempt(() => api.rese
 let reset: { email: string; token: string } | null = null;
 
 /** Nobody sees the new password page without having entered the code. */
-export const getNewPassword = query(async (email: string): Promise<true> => {
+export const getNewPassword = query(async (email: string) => {
   if (await currentUser()) throw redirect("/");
   if (reset?.email !== email) throw redirect("/forgot-password");
   return true;

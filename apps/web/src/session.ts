@@ -13,7 +13,7 @@ const [shownUser, setShownUser] = createSignal<SafeUser | null>(null);
 export { shownUser };
 
 /** The logged-in user. Remembered until something changes who that is. */
-export function currentUser(): Promise<SafeUser | null> {
+export function currentUser() {
   if (!cached) {
     const request: Promise<SafeUser | null> = api.me().catch((error) => {
       if (error instanceof ApiError && error.status === 401) {
@@ -50,11 +50,11 @@ async function requireMember() {
 
 export const getMember = query(requireMember, "member");
 
-export const getHome = query(async (): Promise<true> => {
+export const getHome = query(async () => {
   throw redirect(isTemporaryName(await requireMember()) ? "/get-username" : "/dashboard");
 }, "home");
 
-export const getGuest = query(async (elsewhere: string): Promise<true> => {
+export const getGuest = query(async (elsewhere: string) => {
   if (await currentUser()) throw redirect(elsewhere);
   return true;
 }, "guest");

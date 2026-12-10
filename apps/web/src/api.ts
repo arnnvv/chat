@@ -11,11 +11,7 @@ import {
 
 export const API_ORIGIN = import.meta.env.VITE_API_ORIGIN as string;
 
-async function request<T>(
-  method: "GET" | "POST" | "DELETE",
-  path: string,
-  data?: unknown,
-): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "DELETE", path: string, data?: unknown) {
   const isForm = data instanceof FormData;
   let response: Response;
   let result: unknown;

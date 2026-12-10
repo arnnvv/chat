@@ -22,7 +22,7 @@ function origin(key: string) {
   return url.origin;
 }
 
-export function loadConfig(): Config {
+export function loadConfig() {
   const deploymentHost =
     process.env.VERCEL_ENV === "production"
       ? process.env.VERCEL_PROJECT_PRODUCTION_URL

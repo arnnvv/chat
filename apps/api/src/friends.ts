@@ -1,4 +1,4 @@
-import type { Friend, FriendRequestInfo, Message } from "@chat/core/types";
+import type { Friend, FriendRequestInfo } from "@chat/core/types";
 import { Hono } from "hono";
 
 import type { Services } from "@/context";
@@ -15,7 +15,7 @@ export async function notify(services: Services, userId: number, event: string, 
   }
 }
 
-export function toMessage(row: MessageRow): Message {
+export function toMessage(row: MessageRow) {
   return {
     id: row.id,
     senderId: row.sender_id,
@@ -78,7 +78,7 @@ friends.get("/friends", requireVerified, async (c) => {
     ]),
   );
   return c.json(
-    people.map((user): Friend => {
+    people.map((user) => {
       const message = lastBy.get(user.id);
       return {
         id: user.id,

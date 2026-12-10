@@ -50,7 +50,7 @@ async function json(url: string, init: RequestInit) {
   return response.json();
 }
 
-async function googleProfile(idToken: string, clientId: string, nonce: string): Promise<Profile> {
+async function googleProfile(idToken: string, clientId: string, nonce: string) {
   const claims = (await validateIdToken(idToken, clientId, nonce)) as Record<string, unknown>;
   if (
     claims.email_verified !== true ||
@@ -67,7 +67,7 @@ async function googleProfile(idToken: string, clientId: string, nonce: string): 
   };
 }
 
-async function githubProfile(accessToken: string): Promise<Profile> {
+async function githubProfile(accessToken: string) {
   const init = {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -94,11 +94,7 @@ async function githubProfile(accessToken: string): Promise<Profile> {
 }
 
 /** The provider has verified `profile.email` by the time this is called. */
-export async function upsertOAuthUser(
-  services: Services,
-  provider: Provider,
-  profile: Profile,
-): Promise<UserRow> {
+export async function upsertOAuthUser(services: Services, provider: Provider, profile: Profile) {
   const googleId = provider === "google" ? profile.id : null;
   const githubId = provider === "github" ? profile.id : null;
 

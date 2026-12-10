@@ -80,7 +80,7 @@ export function ChatInterface(props: { friend: Friend }) {
     );
   });
 
-  const notice = createMemo((): { text: string; urgent: boolean } | null => {
+  const notice = createMemo(() => {
     const name = props.friend.username;
     if (security().trust && security().devicesLoaded && contactStates().length === 0) {
       return {

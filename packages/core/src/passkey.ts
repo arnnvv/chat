@@ -97,7 +97,7 @@ export function vouchForPasskey(
   keys: CertifiedKeys,
   signingPrivateKey: Uint8Array,
   passkeyPublicKey: string,
-): PasskeyVouch {
+) {
   return {
     passkeyPublicKey,
     deviceSignature: encodeBase64(
@@ -161,7 +161,7 @@ export function verifyCertificate(
   }
 }
 
-export function currentRelyingParty(): RelyingParty | null {
+export function currentRelyingParty() {
   const location = globalThis.location;
   return location ? { origin: location.origin, rpId: location.hostname } : null;
 }
@@ -214,13 +214,7 @@ export async function createPasskey(keys: CertifiedKeys, username: string) {
  * which of the passkeys the server lists the user really holds. Must be called
  * directly from a click, before anything slow is awaited.
  */
-export async function certifyDevice(input: {
-  keys: CertifiedKeys;
-  knownPublicKeys: string[];
-}): Promise<{
-  certificate: PasskeyCertificate;
-  firstDevice: Uint8Array | null;
-}> {
+export async function certifyDevice(input: { keys: CertifiedKeys; knownPublicKeys: string[] }) {
   const relyingParty = currentRelyingParty();
   if (!relyingParty || !passkeysAvailable()) {
     throw new Error("Passkeys aren't available in this browser.");

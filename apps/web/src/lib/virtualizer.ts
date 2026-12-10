@@ -22,7 +22,7 @@ interface Virtual {
 export function createVirtualizer(options: Accessor<Options>) {
   const [virtual, setVirtual] = createSignal<Virtual>({ items: [], totalSize: 0 });
 
-  const resolve = (changes: Options): VirtualizerOptions<HTMLElement, HTMLElement> => ({
+  const resolve = (changes: Options) => ({
     observeElementRect,
     observeElementOffset,
     scrollToFn: elementScroll,

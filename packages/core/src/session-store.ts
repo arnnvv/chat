@@ -137,21 +137,21 @@ function putCachedMessage(
   };
 }
 
-function serializeKeyPair(keyPair: KeyPair): SerializedKeyPair {
+function serializeKeyPair(keyPair: KeyPair) {
   return {
     privateKey: encodeBase64(keyPair.privateKey),
     publicKey: encodeBase64(keyPair.publicKey),
   };
 }
 
-function deserializeKeyPair(keyPair: SerializedKeyPair): KeyPair {
+function deserializeKeyPair(keyPair: SerializedKeyPair) {
   return {
     privateKey: decodeBase64(keyPair.privateKey),
     publicKey: decodeBase64(keyPair.publicKey),
   };
 }
 
-function serializeSession(session: RatchetSession): RatchetSessionRecord {
+function serializeSession(session: RatchetSession) {
   return {
     remoteDeviceId: session.remoteDeviceId,
     dhKeyPair: serializeKeyPair(session.dhKeyPair),
@@ -174,7 +174,7 @@ function serializeSession(session: RatchetSession): RatchetSessionRecord {
   };
 }
 
-function deserializeSession(session: RatchetSessionRecord): RatchetSession {
+function deserializeSession(session: RatchetSessionRecord) {
   return {
     remoteDeviceId: session.remoteDeviceId,
     dhKeyPair: deserializeKeyPair(session.dhKeyPair),
@@ -216,7 +216,7 @@ function waitForTransaction(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-function toDeviceRecord(remoteDeviceId: number, state: DeviceSessions): DeviceSessionsRecord {
+function toDeviceRecord(remoteDeviceId: number, state: DeviceSessions) {
   return {
     remoteDeviceId,
     sessions: state.sessions.slice(0, MAX_SESSIONS_PER_DEVICE).map(serializeSession),
@@ -246,10 +246,7 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
-  getIdentityKeys: async (): Promise<{
-    signingKeyPair: KeyPair;
-    dhKeyPair: KeyPair;
-  } | null> => {
+  getIdentityKeys: async () => {
     const db = await getCryptoDB();
     const transaction = db.transaction(IDENTITY_KEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(IDENTITY_KEY_STORE_NAME);
@@ -292,15 +289,7 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
-  getSignedPreKey: async (
-    id: number,
-  ): Promise<{
-    keyPair: KeyPair;
-    kemKeyPair: KeyPair | null;
-    signature: Uint8Array;
-    createdAt: number;
-    isActive: boolean;
-  } | null> => {
+  getSignedPreKey: async (id: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
@@ -361,13 +350,7 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
-  getActiveSignedPreKey: async (): Promise<{
-    id: number;
-    keyPair: KeyPair;
-    kemKeyPair: KeyPair | null;
-    signature: Uint8Array;
-    createdAt: number;
-  } | null> => {
+  getActiveSignedPreKey: async () => {
     const db = await getCryptoDB();
     const transaction = db.transaction(SIGNED_PREKEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(SIGNED_PREKEY_STORE_NAME);
@@ -406,7 +389,7 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
-  getOneTimePreKey: async (id: number): Promise<KeyPair | null> => {
+  getOneTimePreKey: async (id: number) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(ONE_TIME_PREKEY_STORE_NAME, "readonly");
     const store = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
@@ -488,11 +471,7 @@ export const sessionStore = {
   },
 
   /** Text for this message, or null if none is stored for exactly it. */
-  getCachedMessage: async (
-    messageId: number,
-    deviceId: number,
-    digest: string,
-  ): Promise<{ plaintext: string; sentAt: number | null } | null> => {
+  getCachedMessage: async (messageId: number, deviceId: number, digest: string) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readwrite");
     const store = transaction.objectStore(MESSAGE_CACHE_STORE_NAME);
@@ -533,7 +512,7 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
-  listOutbox: async (): Promise<OutboxRecord[]> => {
+  listOutbox: async () => {
     const db = await getCryptoDB();
     const transaction = db.transaction(OUTBOX_STORE_NAME, "readonly");
     const records = (await waitForRequest(

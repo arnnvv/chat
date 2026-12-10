@@ -137,7 +137,7 @@ export const cryptoStore = {
     await performTransaction(CONFIG_STORE_NAME, "readwrite", (store) => store.put(userId, "owner"));
   },
 
-  getOwner: async (): Promise<number | null> => {
+  getOwner: async () => {
     const value: unknown = await performTransaction(CONFIG_STORE_NAME, "readonly", (store) =>
       store.get("owner"),
     );
@@ -150,7 +150,7 @@ export const cryptoStore = {
     );
   },
 
-  getSyncCursor: async (): Promise<number> => {
+  getSyncCursor: async () => {
     const value: unknown = await performTransaction(CONFIG_STORE_NAME, "readonly", (store) =>
       store.get("syncCursor"),
     );

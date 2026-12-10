@@ -6,7 +6,7 @@ import type { PublicDeviceInfo } from "@chat/core/types";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const device = (id: number, userId: number): PublicDeviceInfo => ({
+const device = (id: number, userId: number) => ({
   id,
   userId,
   name: `d${id}`,

@@ -5,7 +5,6 @@ import type {
   DeviceStateResponse,
   KeyBundleResponse,
   OneTimePreKeyInput,
-  PublicDeviceInfo,
   PublishKeyBundleInput,
   SignedPreKeyInput,
 } from "@chat/core/types";
@@ -35,10 +34,7 @@ const isKeyId = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0x7fffffff;
 
 /** Refuses to publish a pre-key that senders would have to reject. */
-function signedPreKey(
-  value: unknown,
-  identity: { dh: string; signing: string },
-): SignedPreKeyInput {
+function signedPreKey(value: unknown, identity: { dh: string; signing: string }) {
   const key = (value ?? {}) as Partial<SignedPreKeyInput>;
   if (
     !isKeyId(key.keyId) ||
@@ -70,7 +66,7 @@ function oneTimeKeys(value: unknown): OneTimePreKeyInput[] {
   return value;
 }
 
-export const toPublicDevice = (device: DeviceRow): PublicDeviceInfo => ({
+export const toPublicDevice = (device: DeviceRow) => ({
   id: device.id,
   userId: device.user_id,
   publicKey: device.public_key,

@@ -18,7 +18,7 @@ interface JwksCache {
 let jwksCache: JwksCache | null = null;
 const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
 
-async function getGoogleJwks(): Promise<Jwks> {
+async function getGoogleJwks() {
   if (jwksCache && jwksCache.expiresAt > Date.now()) {
     return jwksCache.jwks;
   }
@@ -56,7 +56,7 @@ async function getGoogleJwks(): Promise<Jwks> {
   }
 }
 
-async function getVerificationKey(kid: string | undefined): Promise<CryptoKey | null> {
+async function getVerificationKey(kid: string | undefined) {
   const jwks = await getGoogleJwks();
   if (!kid) return null;
 

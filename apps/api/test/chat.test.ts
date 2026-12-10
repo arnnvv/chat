@@ -99,7 +99,7 @@ async function client(member: Member, { duplicatePreKey = false } = {}) {
       (await engine.syncMessages(me, options)).fresh,
     syncFully: (options?: Parameters<typeof engine.syncMessages>[1]) =>
       engine.syncMessages(me, options),
-    read: async (contact: Member, change = (m: any) => m): Promise<string[]> => {
+    read: async (contact: Member, change = (m: any) => m) => {
       const out: any[] = [];
       let before = "";
       for (;;) {

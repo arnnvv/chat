@@ -93,7 +93,7 @@ export function clearUnseen() {
 function showToast(href: string, name: string, text: string, image: string | null) {
   // A function, so that the toaster owns what it shows and disposes of it.
   toast.custom(
-    (id): JSX.Element =>
+    (id) =>
       (() =>
         createComponent(CustomToast, {
           id,
@@ -301,7 +301,7 @@ export function deviceReady() {
 export type DeviceCheck = "ready" | "setup" | "other-account";
 
 /** Whether this browser holds working keys for this account. */
-export async function checkDevice(user: Pick<SafeUser, "id">): Promise<DeviceCheck> {
+export async function checkDevice(user: Pick<SafeUser, "id">) {
   const [deviceId, identity, preKey, owner] = await Promise.all([
     cryptoStore.getDeviceId(),
     sessionStore.getIdentityKeys(),

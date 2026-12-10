@@ -71,7 +71,7 @@ export function configureTransport(transport: ChatTransport) {
   deviceDirectory.forget();
 }
 
-function api(): ChatTransport {
+function api() {
   if (!configuredTransport) {
     throw new Error("The chat engine has no transport.");
   }
@@ -142,14 +142,11 @@ async function getOwnDeviceId() {
  * Serialises every read-modify-write of one ratchet session. Uses the Web
  * Locks API so two open tabs cannot fork the same session's state.
  */
-export async function withSessionLock<T>(
-  remoteDeviceId: number,
-  task: () => Promise<T>,
-): Promise<T> {
+export async function withSessionLock<T>(remoteDeviceId: number, task: () => Promise<T>) {
   return withLock(`chat-ratchet-session:${remoteDeviceId}`, task);
 }
 
-async function withLock<T>(name: string, task: () => Promise<T>): Promise<T> {
+async function withLock<T>(name: string, task: () => Promise<T>) {
   const locks = globalThis.navigator?.locks;
   if (locks?.request) {
     return locks.request(name, task) as Promise<T>;
@@ -659,9 +656,7 @@ export async function resolveMessageTargets(contact: { id: number; username: str
   }
 
   const own = current.own.filter((device) => device.id !== trust.ownDeviceId);
-  return [...capable, ...own]
-    .map(usablePin)
-    .filter((pin): pin is TrustedDevice => pin !== undefined);
+  return [...capable, ...own].map(usablePin).filter((pin) => pin !== undefined);
 }
 
 let lastCreatedAt = 0;

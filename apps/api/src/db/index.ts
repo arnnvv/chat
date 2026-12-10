@@ -23,13 +23,13 @@ export type Db = Sql & {
 type Query = (text: string, params: SqlParameter[]) => Promise<{ rows: unknown[] }>;
 
 export const createSql =
-  (query: Query): Sql =>
+  (query: Query) =>
   async <Row>(strings: TemplateStringsArray, ...values: readonly SqlParameter[]) => {
     const text = strings.reduce((before, part, index) => `${before}$${index}${part}`);
     return (await query(text, [...values])).rows as Row[];
   };
 
-export function createDb(pool: Pool): Db {
+export function createDb(pool: Pool) {
   return Object.assign(
     createSql((text, params) => pool.query(text, params)),
     {
