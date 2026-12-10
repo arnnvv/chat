@@ -11,7 +11,12 @@ const API = "https://api.example.com";
 
 export async function createServer() {
   const pg = new PGlite();
-  for (const file of ["0000_baseline", "0001_vite_hono", "0001_vite_hono"]) {
+  for (const file of [
+    "0000_baseline",
+    "0001_vite_hono",
+    "0001_vite_hono",
+    "0002_friend_preview_index",
+  ]) {
     const url = new URL(`../migrations/${file}.sql`, import.meta.url);
     await pg.exec(readFileSync(url, "utf8"));
   }
