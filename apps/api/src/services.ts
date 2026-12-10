@@ -10,8 +10,7 @@ import type { Services } from "@/context";
 import { createDb } from "@/db";
 
 export function createServices(): Services {
-  const connectionString = env("DATABASE_URL");
-  const pool = new Pool({ connectionString });
+  const pool = new Pool({ connectionString: env("DATABASE_URL") });
   // An idle connection dropping must not take the process down with it.
   pool.on("error", (error: Error) => console.error("Database pool:", error));
 
@@ -31,7 +30,7 @@ export function createServices(): Services {
   const uploads = new UTApi({ token: env("UPLOADTHING_TOKEN") });
 
   return {
-    db: createDb(connectionString, pool),
+    db: createDb(pool),
     config: loadConfig(),
     async sendMail(to, subject, text) {
       await mail.sendMail({ from: env("EMAIL"), to, subject, text });

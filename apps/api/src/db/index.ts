@@ -1,4 +1,4 @@
-import { neon, type Pool } from "@neondatabase/serverless";
+import type { Pool } from "@neondatabase/serverless";
 
 export type SqlParameter =
   | boolean
@@ -29,10 +29,9 @@ export const createSql =
     return (await query(text, [...values])).rows as Row[];
   };
 
-export function createDb(connectionString: string, pool: Pool): Db {
-  const http = neon(connectionString);
+export function createDb(pool: Pool): Db {
   return Object.assign(
-    createSql(async (text, params) => ({ rows: await http.query(text, params) })),
+    createSql((text, params) => pool.query(text, params)),
     {
       async transaction<T>(run: (sql: Sql) => Promise<T>) {
         const client = await pool.connect();
