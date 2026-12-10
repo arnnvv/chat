@@ -15,7 +15,11 @@ export async function notify(services: Services, userId: number, event: string, 
   }
 }
 
-export function toMessage(row: MessageRow) {
+type MessageFields = Omit<MessageRow, "protocol_version">;
+type FriendPreviewRow = Omit<Friend, "lastMessage"> &
+  ({ message_id: null } | (Omit<MessageFields, "id"> & { message_id: number }));
+
+export function toMessage(row: MessageFields) {
   return {
     id: row.id,
     senderId: row.sender_id,
@@ -57,38 +61,42 @@ export const friends = new Hono<Env>();
 friends.get("/friends", requireVerified, async (c) => {
   const { db } = c.get("services");
   const me = c.get("user").id;
-  const ids = await friendIds(c.get("services"), me);
-  if (ids.length === 0) {
-    return c.json([] satisfies Friend[]);
-  }
-
-  const [people, last] = await Promise.all([
-    db<UserRow>`SELECT * FROM chat_users WHERE id = ANY(${ids}::int[])`,
-    db<MessageRow>`
-      SELECT DISTINCT ON (least(sender_id, recipient_id), greatest(sender_id, recipient_id)) *
-      FROM chat_messages
-      WHERE sender_id = ${me} OR recipient_id = ${me}
-      ORDER BY least(sender_id, recipient_id), greatest(sender_id, recipient_id), id DESC
-    `,
-  ]);
-  const lastBy = new Map(
-    last.map((message) => [
-      message.sender_id === me ? message.recipient_id : message.sender_id,
-      message,
-    ]),
-  );
+  const rows = await db<FriendPreviewRow>`
+    WITH contacts AS (
+      SELECT DISTINCT CASE WHEN requester_id = ${me} THEN recipient_id ELSE requester_id END AS id
+      FROM chat_friend_requests
+      WHERE status = 'accepted' AND (requester_id = ${me} OR recipient_id = ${me})
+    )
+    SELECT u.id, u.username, u.email, u.verified, u.picture,
+      m.id AS message_id, m.sender_id, m.recipient_id, m.content, m.client_message_id, m.created_at
+    FROM contacts
+    JOIN chat_users u ON u.id = contacts.id
+    LEFT JOIN LATERAL (
+      -- Read one indexed candidate in each direction, then pick the newer ID.
+      (SELECT id FROM chat_messages
+       WHERE sender_id = ${me} AND recipient_id = u.id
+       ORDER BY id DESC LIMIT 1)
+      UNION ALL
+      (SELECT id FROM chat_messages
+       WHERE sender_id = u.id AND recipient_id = ${me}
+       ORDER BY id DESC LIMIT 1)
+      ORDER BY id DESC LIMIT 1
+    ) latest ON true
+    LEFT JOIN chat_messages m ON m.id = latest.id
+  `;
   return c.json(
-    people.map((user) => {
-      const message = lastBy.get(user.id);
-      return {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        verified: user.verified,
-        picture: user.picture,
-        lastMessage: message ? toMessage(message) : null,
-      };
-    }),
+    rows.map(
+      ({ id: friendId, username, email: address, verified, picture, ...message }) =>
+        ({
+          id: friendId,
+          username,
+          email: address,
+          verified,
+          picture,
+          lastMessage:
+            message.message_id === null ? null : toMessage({ ...message, id: message.message_id }),
+        }) satisfies Friend,
+    ),
   );
 });
 
