@@ -49,7 +49,7 @@ export function UserProfileDropdown(props: { user: SafeUser }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           as={Avatar}
-          class="cursor-pointer"
+          class="h-8 w-8 cursor-pointer text-sm"
           src={props.user.picture || "/default-avatar.png"}
           alt={`${props.user.username || "User"}'s avatar`}
         >
@@ -57,18 +57,12 @@ export function UserProfileDropdown(props: { user: SafeUser }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem onSelect={() => fileInput.click()}>
-            <div class="block w-full cursor-pointer rounded-md p-2 transition-colors hover:bg-secondary">
-              <div class="flex items-center">
-                <Upload class="mr-2 h-4 w-4" />
-                <span>{props.user.picture ? "Change Image" : "Upload Image"}</span>
-              </div>
-            </div>
+            <Upload class="h-4 w-4 text-muted-foreground" />
+            <span>{props.user.picture ? "Change Image" : "Upload Image"}</span>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void signOut()}>
-            <div class="inline-flex h-10 w-full cursor-pointer items-center justify-start rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors hover:bg-accent hover:text-accent-foreground">
-              <LogOut class="mr-2 h-4 w-4" />
-              <span>Log out</span>
-            </div>
+            <LogOut class="h-4 w-4 text-muted-foreground" />
+            <span>Log out</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -5,8 +5,8 @@ import { shownUser } from "@/session";
 
 export function Navbar() {
   return (
-    <nav class="fixed top-0 right-0 left-0 z-50 bg-white shadow-sm">
-      <div class="flex items-center justify-end py-3 pr-4">
+    <nav class="pointer-events-none fixed top-0 right-0 left-0 z-40">
+      <div class="flex h-12 items-center justify-end px-4 *:pointer-events-auto md:h-14">
         <Show when={shownUser()}>{(user) => <UserProfileDropdown user={user()} />}</Show>
       </div>
     </nav>

@@ -59,8 +59,8 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
   };
 
   return (
-    <div class="mb-2 border-t border-gray-200 px-4 pt-4 sm:mb-0">
-      <div class="relative flex-1 overflow-hidden rounded-lg shadow-sm ring-1 ring-gray-300 ring-inset focus-within:ring-2 focus-within:ring-cyan-400">
+    <div class="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:pb-4">
+      <div class="flex items-end gap-2 rounded-lg bg-muted p-1.5 pl-3 focus-within:outline-2 focus-within:outline-ring">
         <textarea
           ref={textarea}
           onKeyDown={(event) => {
@@ -73,22 +73,11 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
           value={input()}
           onInput={(event) => setInput(event.currentTarget.value)}
           placeholder={`Message ${props.receiver.username}`}
-          class="block w-full resize-none border-0 bg-transparent text-gray-900 placeholder:text-gray-400 focus:ring-0 sm:py-1.5 sm:text-sm sm:leading-6"
+          class="block max-h-40 min-h-8 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-base leading-6 placeholder:text-muted-foreground focus:outline-none md:text-message"
         />
-
-        <div onClick={() => textarea.focus()} class="py-2" aria-hidden="true">
-          <div class="py-px">
-            <div class="h-9" />
-          </div>
-        </div>
-
-        <div class="absolute right-0 bottom-0 flex justify-between py-2 pr-2 pl-3">
-          <div class="shrink-0">
-            <Button onClick={() => void sendMessage()} type="button">
-              Send
-            </Button>
-          </div>
-        </div>
+        <Button class="shrink-0" size="sm" onClick={() => void sendMessage()} type="button">
+          Send
+        </Button>
       </div>
     </div>
   );

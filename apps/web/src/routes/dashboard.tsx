@@ -1,3 +1,4 @@
+import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Show, useContext } from "solid-js";
 
@@ -8,7 +9,10 @@ import { SidebarChatList } from "@/components/SidebarChatList";
 import { UserPlus } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserProfileSection } from "@/components/UserProfileSection";
+import { SIDEBAR_LINK } from "@/lib/utils";
 import { MemberContext } from "@/session";
+
+const SECTION_TITLE = "px-2 pb-1 text-xs font-medium text-muted-foreground";
 
 export function DashboardLayout(props: { children: JSX.Element }) {
   const member = useContext(MemberContext);
@@ -16,63 +20,95 @@ export function DashboardLayout(props: { children: JSX.Element }) {
   const userId = createMemo(() => member().id);
   createEffect(userId, (id) => startChat(id));
 
+  const location = useLocation();
+  const view = createMemo(() =>
+    location.pathname.startsWith("/dashboard/chat/")
+      ? "chat"
+      : location.pathname.replace(/\/$/, "") === "/dashboard"
+        ? "home"
+        : "page",
+  );
+
+  // On phones a conversation gets the whole screen, the sidebar is the home
+  // screen, and other pages come before it. From md up the logo heads the
+  // sidebar, and the pane beside it runs from the top of the window.
   return (
-    <div class="flex h-screen w-full">
-      <div class="flex h-full w-full max-w-xs grow flex-col gap-y-5 overflow-y-auto border-r border-gray-200 bg-white px-6">
-        <a href="/dashboard" class="flex h-16 shrink-10 items-center">
+    <div class="flex h-dvh flex-col md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[3.5rem_minmax(0,1fr)]">
+      <header class="flex h-12 shrink-0 items-center border-b px-4 md:col-start-1 md:row-start-1 md:h-14 md:border-r md:border-b-0">
+        <a href="/dashboard" class="-m-1 rounded-md p-1">
           <Logo />
         </a>
-
-        <nav class="flex flex-1 flex-col">
-          <ul class="flex flex-1 flex-col gap-y-7">
-            <li>
-              <Show when={chat.loaded} fallback={<ChatListSkeleton />}>
-                <Show when={chat.friends.length > 0}>
-                  <div class="text-xs leading-6 font-semibold text-gray-400">Chats</div>
-                  <SidebarChatList />
-                </Show>
-              </Show>
-            </li>
-            <li>
-              <div class="text-xs leading-6 font-semibold text-gray-400">Overview</div>
-              <ul class="-mx-2 mt-2 space-y-1">
-                <li>
-                  <a
-                    href="/dashboard/add"
-                    class="group flex gap-3 rounded-md p-2 text-sm leading-6 font-semibold text-gray-700 hover:bg-gray-50 hover:text-cyan-500"
-                  >
-                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-[0.625rem] font-medium text-gray-400 group-hover:border-b group-hover:text-cyan-500">
-                      <UserPlus class="h-4 w-4" />
-                    </span>
-                    <span class="truncate">Add friend</span>
-                  </a>
-                </li>
-                <li>
-                  <Show
-                    when={chat.loaded}
-                    fallback={<Skeleton height={36} width={200} containerClass="flex-1" />}
-                  >
-                    <FriendRequestSidebarOption />
+      </header>
+      <div
+        class={[
+          "flex min-h-0 flex-1 flex-col md:contents",
+          { "overflow-y-auto": view() !== "chat" },
+        ]}
+      >
+        <div
+          class={[
+            "flex-col border-b md:col-start-1 md:row-start-2 md:flex md:overflow-y-auto md:border-r md:border-b-0",
+            view() === "chat" ? "hidden" : "flex",
+          ]}
+        >
+          <nav class="flex flex-1 flex-col px-3 pt-2 pb-3">
+            <ul class="flex flex-1 flex-col gap-6">
+              <li class="flex flex-col">
+                <Show when={chat.loaded} fallback={<ChatListSkeleton />}>
+                  <Show when={chat.friends.length > 0}>
+                    <div class={SECTION_TITLE}>Chats</div>
+                    <SidebarChatList />
                   </Show>
-                </li>
-              </ul>
-            </li>
-            <li class="-mx-6 mt-auto flex flex-1 items-center gap-x-4 px-6 py-3 text-sm leading-6 font-semibold text-gray-900">
-              <UserProfileSection />
-            </li>
-          </ul>
-        </nav>
+                </Show>
+              </li>
+              <li>
+                <div class={SECTION_TITLE}>Overview</div>
+                <ul class="space-y-0.5">
+                  <li>
+                    <a
+                      href="/dashboard/add"
+                      aria-current={location.pathname === "/dashboard/add" ? "page" : undefined}
+                      class={SIDEBAR_LINK}
+                    >
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center text-muted-foreground">
+                        <UserPlus class="h-4 w-4" />
+                      </span>
+                      <span class="truncate">Add friend</span>
+                    </a>
+                  </li>
+                  <li>
+                    <Show
+                      when={chat.loaded}
+                      fallback={<Skeleton height={36} width={200} containerClass="flex-1" />}
+                    >
+                      <FriendRequestSidebarOption />
+                    </Show>
+                  </li>
+                </ul>
+              </li>
+              <li class="mt-auto border-t pt-3">
+                <UserProfileSection />
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <div
+          class={[
+            "relative min-w-0 md:col-start-2 md:row-span-2 md:row-start-1 md:h-full",
+            view() === "chat" ? "flex min-h-0 flex-1 flex-col" : "md:overflow-y-auto",
+            { "order-first md:order-none": view() === "page" },
+          ]}
+        >
+          <DeviceSetupCheck>{props.children}</DeviceSetupCheck>
+        </div>
       </div>
-      <DeviceSetupCheck>
-        <aside class="container max-h-screen w-full py-16 md:py-12">{props.children}</aside>
-      </DeviceSetupCheck>
     </div>
   );
 }
 
 function Logo() {
   return (
-    <svg width="50" height="50" viewBox="-100 -100 200 200">
+    <svg width="32" height="32" viewBox="-100 -100 200 200" class="block">
       <defs>
         <path
           id="branch"
@@ -94,15 +130,15 @@ function Logo() {
 
 function ChatListSkeleton() {
   return (
-    <div class="space-y-2">
-      <div class="text-xs leading-6 font-semibold text-gray-400">Chats</div>
-      <div class="flex items-center gap-x-3 p-2">
+    <div class="space-y-1">
+      <div class={SECTION_TITLE}>Chats</div>
+      <div class="flex items-center gap-3 px-2 py-1.5">
         <Skeleton circle height={32} width={32} />
-        <Skeleton height={20} width={120} />
+        <Skeleton height={16} width={120} />
       </div>
-      <div class="flex items-center gap-x-3 p-2">
+      <div class="flex items-center gap-3 px-2 py-1.5">
         <Skeleton circle height={32} width={32} />
-        <Skeleton height={20} width={150} />
+        <Skeleton height={16} width={150} />
       </div>
     </div>
   );

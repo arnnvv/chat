@@ -42,12 +42,12 @@ export function DeviceSetupCheck(props: { children: JSX.Element }) {
   return (
     <Switch>
       <Match when={state() === "checking"}>
-        <div class="flex h-full w-full items-center justify-center">
+        <div class="flex min-h-64 w-full flex-1 items-center justify-center md:h-full">
           <Spinner />
         </div>
       </Match>
       <Match when={state() === "failed"}>
-        <div class="flex h-full w-full flex-col items-center justify-center gap-4">
+        <div class="flex min-h-64 w-full flex-1 flex-col items-center justify-center gap-4 p-4 text-center md:h-full">
           <p>Couldn't open your encrypted data.</p>
           <Button onClick={retry}>Try again</Button>
         </div>

@@ -20,27 +20,27 @@ export const FriendRequests = () => (
   <For
     each={chat.requests}
     keyed={(request) => request.id}
-    fallback={<p class="text-sm text-zinc-500 italic">No friend requests..</p>}
+    fallback={<p class="text-sm text-muted-foreground italic">No friend requests..</p>}
   >
     {(request) => (
-      <div class="flex items-center gap-4">
-        <UserPlus class="text-black" />
-        <p class="text-lg font-medium">{request().username || request().email}</p>
+      <div class="flex items-center gap-3 border-b py-2.5">
+        <UserPlus class="h-5 w-5 shrink-0 text-muted-foreground" />
+        <p class="min-w-0 flex-1 truncate font-medium">{request().username || request().email}</p>
         <button
           type="button"
           onClick={() => void respond(acceptFriendRequest, request().id)}
           aria-label="accept friend"
-          class="grid h-8 w-8 place-items-center rounded-full bg-cyan-500 transition hover:bg-cyan-600 hover:shadow-md"
+          class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/85"
         >
-          <Check class="h-3/4 w-3/4 font-semibold text-white" />
+          <Check class="h-4 w-4" />
         </button>
         <button
           type="button"
           onClick={() => void respond(rejectFriendRequest, request().id)}
           aria-label="deny friend"
-          class="grid h-8 w-8 place-items-center rounded-full bg-red-600 transition hover:bg-red-700 hover:shadow-md"
+          class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-destructive/40 text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
         >
-          <X class="h-3/4 w-3/4 font-semibold text-white" />
+          <X class="h-4 w-4" />
         </button>
       </div>
     )}

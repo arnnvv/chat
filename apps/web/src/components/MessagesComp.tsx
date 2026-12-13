@@ -23,9 +23,6 @@ interface Shown {
   failed: boolean;
 }
 
-/** Rests with the last row, not the padding under it, at the edge. */
-const BOTTOM_PADDING = 24;
-
 function formatTime(time: number) {
   const date = new Date(time);
   return [date.getHours(), date.getMinutes()]
@@ -41,46 +38,40 @@ function ChatMessage(props: {
   sessionUser: SafeUser;
 }) {
   return (
-    <div class="chat-message">
-      <div class={["flex items-end space-x-2", { "justify-end space-x-reverse": props.row.mine }]}>
-        <div
-          class={["shrink-0", props.row.mine ? "order-2" : "order-1", { invisible: props.follows }]}
+    <div class={["chat-message", props.follows ? "pt-0.5" : "pt-3"]}>
+      <div class={["flex items-end gap-2", { "flex-row-reverse": props.row.mine }]}>
+        <Avatar
+          class={props.follows ? "invisible h-7 w-7 text-xs" : "h-7 w-7 text-xs"}
+          src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
         >
-          <Avatar
-            class="h-8 w-8"
-            src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
-          >
-            {initial(props.friend)}
-          </Avatar>
-        </div>
+          {initial(props.row.mine ? props.sessionUser : props.friend)}
+        </Avatar>
         <div
           class={[
-            "flex max-w-md flex-col space-y-2 text-base",
-            props.row.mine ? "order-1" : "order-2",
+            "max-w-[min(36rem,80%)] min-w-0 rounded-lg px-3 py-1.5 text-message wrap-break-word",
+            props.row.mine ? "bg-mine" : "bg-muted",
+            {
+              "rounded-br-sm": props.row.mine && !props.follows,
+              "rounded-bl-sm": !props.row.mine && !props.follows,
+            },
           ]}
         >
-          <span
-            class={[
-              "inline-block rounded-lg px-4 py-2 wrap-break-word",
-              props.row.mine ? "bg-cyan-500 text-white" : "bg-gray-200 text-gray-900",
-              {
-                "rounded-br-none": props.row.mine && !props.follows,
-                "rounded-bl-none": !props.row.mine && !props.follows,
-              },
-            ]}
-          >
-            {props.row.text ?? "..."}{" "}
-            <span class="ml-2 text-xs text-gray-400">{formatTime(props.row.time)}</span>
+          {props.row.text ?? "..."}{" "}
+          <span class="ml-1.5 inline-flex items-center gap-0.5 align-baseline text-[0.6875rem] whitespace-nowrap text-muted-foreground tabular-nums">
+            {formatTime(props.row.time)}
             <Show when={props.row.mine}>
               <span
-                class="ml-1 inline-flex align-middle text-white"
+                class={[
+                  "ml-0.5 inline-flex",
+                  props.row.message ? "text-highlight" : "text-muted-foreground",
+                ]}
                 role="img"
                 aria-label={props.row.message ? "Sent" : "Pending"}
                 title={props.row.message ? "Sent" : "Pending"}
               >
-                <Check class="h-4 w-4" />
+                <Check class="h-3.5 w-3.5" />
                 <Show when={props.row.message}>
-                  <Check class="-ml-2 h-4 w-4" />
+                  <Check class="-ml-2 h-3.5 w-3.5" />
                 </Show>
               </span>
             </Show>
@@ -126,7 +117,7 @@ function VirtualRow(props: {
     <div
       ref={element}
       data-index={props.item.index}
-      class="absolute top-0 left-0 min-h-18.75 w-full"
+      class="absolute top-0 left-0 w-full"
       style={{ transform: `translateY(${props.item.start}px)` }}
     >
       {props.children}
@@ -301,7 +292,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     return {
       count: current.length,
       getScrollElement: () => scroller,
-      estimateSize: () => 75,
+      estimateSize: () => 48,
       overscan: 10,
       getItemKey: (index) => current[index].key,
     };
@@ -314,7 +305,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
       scroller.scrollTop = scroller.scrollHeight - anchor;
       anchor = null;
     } else if (atBottom) {
-      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - BOTTOM_PADDING;
+      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
     }
   });
 
@@ -322,7 +313,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     <div
       ref={scroller}
       id="messages"
-      class="scrollbar-thumb-blue scrollbar-thumb-rounded scrollbar-track-blue-lighter scrollbar-w-2 scrolling-touch flex h-full flex-1 flex-col gap-4 overflow-y-auto p-3 [overflow-anchor:none]"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none] md:px-6"
       onScroll={() => {
         atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
         if (scroller.scrollTop < 200) {
@@ -330,10 +321,10 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         }
       }}
     >
-      <div class="relative w-full shrink-0" style={{ height: `${totalSize()}px` }}>
+      <div class="relative w-full" style={{ height: `${totalSize()}px` }}>
         <Show when={isLoadingMore() && hasMore()}>
           <div class="absolute inset-x-0 top-0 my-4 flex justify-center">
-            <Loader2 class="h-6 w-6 animate-spin" />
+            <Loader2 class="h-5 w-5 animate-spin text-muted-foreground" />
           </div>
         </Show>
         <For each={virtual().items} keyed={(item) => item.key}>

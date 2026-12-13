@@ -11,8 +11,8 @@ import { MemberContext } from "@/session";
 
 export function RecentChatsPage() {
   return (
-    <div class="container py-12">
-      <h1 class="mb-8 text-5xl font-bold">Recent chats</h1>
+    <div class="w-full max-w-2xl px-3 py-6 md:px-6 md:py-8">
+      <h1 class="mb-6 text-2xl font-semibold tracking-tight">Recent chats</h1>
       <Show when={chat.loaded} fallback={<RecentChatsSkeleton />}>
         <RecentChats />
       </Show>
@@ -23,32 +23,30 @@ export function RecentChatsPage() {
 function RecentChats() {
   const member = useContext(MemberContext);
   return (
-    <For
-      each={chat.friends}
-      keyed={(friend) => friend.id}
-      fallback={<p class="text-sm text-zinc-500">Nothing to show here...</p>}
-    >
-      {(friend) => (
-        <div class="relative mb-2 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-          <div class="absolute inset-y-0 right-4 flex items-center">
-            <ChevronRight class="h-7 w-7 text-zinc-400" />
-          </div>
-          <a
-            href={`/dashboard/chat/${chatIdFor(member().id, friend().id)}`}
-            class="relative sm:flex"
-          >
-            <div class="mb-4 shrink-0 sm:mr-4 sm:mb-0">
-              <div class="relative h-6 w-6">
-                <Avatar class="h-8 w-8" src={friend().picture || "/default-avatar.png"}>
-                  {initial(friend())}
-                </Avatar>
-              </div>
+    <div class="divide-y border-y">
+      <For
+        each={chat.friends}
+        keyed={(friend) => friend.id}
+        fallback={<p class="py-3 text-sm text-muted-foreground">Nothing to show here...</p>}
+      >
+        {(friend) => (
+          <div class="relative hover:bg-accent">
+            <div class="pointer-events-none absolute inset-y-0 right-1 flex items-center">
+              <ChevronRight class="h-5 w-5 text-muted-foreground" />
             </div>
-            <RecentChatPreview friend={friend()} />
-          </a>
-        </div>
-      )}
-    </For>
+            <a
+              href={`/dashboard/chat/${chatIdFor(member().id, friend().id)}`}
+              class="relative flex items-center gap-3 py-3 pr-8 -outline-offset-2"
+            >
+              <Avatar class="h-10 w-10" src={friend().picture || "/default-avatar.png"}>
+                {initial(friend())}
+              </Avatar>
+              <RecentChatPreview friend={friend()} />
+            </a>
+          </div>
+        )}
+      </For>
+    </div>
   );
 }
 

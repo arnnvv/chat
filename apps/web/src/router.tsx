@@ -42,7 +42,7 @@ function Ready<T>(props: {
 }
 
 const AuthSkeleton = (props: { children: JSX.Element }) => (
-  <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">{props.children}</div>
+  <div class="flex min-h-dvh items-center justify-center bg-background p-4">{props.children}</div>
 );
 
 const Member = (props: { children: JSX.Element }) => (
@@ -70,7 +70,7 @@ function App(props: { children?: JSX.Element }) {
       <Navbar />
       <Errored
         fallback={(error, reset) => (
-          <div class="flex min-h-screen flex-col items-center justify-center gap-4">
+          <div class="flex min-h-dvh flex-col items-center justify-center gap-4 p-4 text-center">
             <p>{messageOf(error())}</p>
             <Button onClick={reset}>Try again</Button>
           </div>
@@ -175,7 +175,14 @@ export const Router = createRouter({
         }),
       ],
     },
-    { path: "*404", component: NotFound },
+    {
+      path: "*404",
+      component: () => (
+        <div class="flex min-h-dvh flex-col">
+          <NotFound />
+        </div>
+      ),
+    },
   ],
 });
 

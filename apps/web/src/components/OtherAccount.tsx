@@ -21,10 +21,10 @@ export function OtherAccount(props: { onDone: () => void }) {
   };
 
   return (
-    <div class="flex h-full w-full items-center justify-center p-4">
+    <div class="flex min-h-64 w-full flex-1 items-center justify-center p-4 md:h-full">
       <div class="max-w-md space-y-4">
-        <h2 class="text-2xl font-bold">This browser is in use</h2>
-        <p class="text-sm text-gray-600">
+        <h2 class="text-2xl font-semibold tracking-tight">This browser is in use</h2>
+        <p class="text-sm text-muted-foreground">
           It holds another account's keys and messages, or those of a device that was removed. To
           keep them, sign in to that account, or use a different browser profile for this one.
         </p>
