@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/seperator";
 
 function LoginForm() {
   return (
-    <Card class="w-full max-w-sm">
+    <Card class="w-full max-w-sm px-2">
       <CardHeader class="space-y-1.5 pb-6">
         <CardTitle class="text-center text-2xl">Sign In</CardTitle>
         <p class="text-center text-sm text-muted-foreground">
@@ -71,7 +71,7 @@ function LoginForm() {
               <Separator class="w-full" />
             </div>
             <div class="relative flex justify-center text-xs">
-              <span class="bg-card px-2 text-muted-foreground">Or continue with</span>
+              <span class="bg-background px-2 text-muted-foreground">Or continue with</span>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2">

@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function LoginFormSkeleton() {
   return (
-    <Card class="w-full max-w-sm">
+    <Card class="w-full max-w-sm px-2">
       <CardHeader class="space-y-1.5 pb-6">
         <Skeleton height={36} width={100} class="mx-auto" />
         <Skeleton height={20} width={250} class="mx-auto" />
@@ -30,7 +30,7 @@ export function LoginFormSkeleton() {
               <Separator class="w-full" />
             </div>
             <div class="relative flex justify-center text-xs">
-              <span class="bg-card px-2 text-muted-foreground">Or continue with</span>
+              <span class="bg-background px-2 text-muted-foreground">Or continue with</span>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2">

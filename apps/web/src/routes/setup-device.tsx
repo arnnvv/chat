@@ -291,7 +291,7 @@ export function SetupDevicePage() {
       fallback={<OtherAccount onDone={() => window.location.reload()} />}
     >
       <div class="flex min-h-dvh items-center justify-center bg-background p-4">
-        <Card class="w-full max-w-md">
+        <Card class="w-full max-w-md px-2">
           <form onSubmit={handleSubmit}>
             <CardHeader>
               <CardTitle class="flex items-center gap-2">
