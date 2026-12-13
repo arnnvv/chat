@@ -8,7 +8,7 @@ import {
   maintainDeviceKeys,
   syncMessages,
 } from "@chat/core/engine";
-import { sessionStore } from "@chat/core/session-store";
+import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import {
   ApiError,
   chatIdFor,
@@ -26,7 +26,15 @@ import { toast } from "solid-sonner";
 import { API_ORIGIN, api, transport } from "@/api";
 import { CustomToast } from "@/components/CustomToast";
 
+export interface PendingMessage {
+  id: string;
+  contactId: number;
+  text: string;
+  time: number;
+}
+
 export interface ChatState {
+  pending: PendingMessage[];
   /** Changes whenever new messages may be readable. 0 until the first sync. */
   revision: number;
   /** Changes when messages that couldn't be read are worth another try. */
@@ -42,6 +50,7 @@ export interface ChatState {
 }
 
 const initial = (): ChatState => ({
+  pending: [],
   revision: 0,
   retries: 0,
   loaded: false,
@@ -67,7 +76,19 @@ let cursor: number | undefined;
 /** Whether the next sync should also look a little further back. */
 let lookBack = true;
 
-type Delivery = (messages: Message[]) => void;
+export function addPending(message: PendingMessage) {
+  setState((draft) => {
+    draft.pending.push(message);
+  });
+}
+
+export function removePending(id: string) {
+  setState((draft) => {
+    draft.pending = draft.pending.filter((message) => message.id !== id);
+  });
+}
+
+type Delivery = (messages: Message[], sent?: OutboxRecord) => void;
 /** Open conversations, which show what arrives without asking for it. */
 const deliveries = new Set<Delivery>();
 
@@ -191,7 +212,7 @@ export const retryUnreadable = () =>
     draft.retries += 1;
   });
 
-function deliver(messages: Message[]) {
+function deliver(messages: Message[], sent?: OutboxRecord) {
   let hasStranger = false;
   setState((draft) => {
     for (const message of messages) {
@@ -206,14 +227,21 @@ function deliver(messages: Message[]) {
   });
   // Also when nothing arrived: what is waiting to be sent may have changed.
   for (const listener of deliveries) {
-    listener(messages);
+    listener(messages, sent);
   }
   return hasStranger;
 }
 
 async function flush() {
-  const { sent, rejected } = await flushOutbox((clientMessageId) => sentHere.add(clientMessageId));
+  const { rejected } = await flushOutbox(
+    (clientMessageId) => sentHere.add(clientMessageId),
+    ({ message, record }) => {
+      deliver([message], record);
+      removePending(record.id);
+    },
+  );
   for (const { record, reason } of rejected) {
+    removePending(record.id);
     const to = record.input.receiverId;
     setState((draft) => {
       const earlier = draft.returned[to];
@@ -221,7 +249,7 @@ async function flush() {
     });
     toast.error(`Failed to send message: ${reason}`, { id: "message-error" });
   }
-  deliver(sent.map(({ message }) => message));
+  deliver([]);
 }
 
 /** Sends what is waiting. Receiving is left to `sync`. */

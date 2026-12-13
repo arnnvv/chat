@@ -9,7 +9,7 @@ import { toast } from "solid-sonner";
 import { api } from "@/api";
 import { chat, onDelivery } from "@/chat";
 import { Avatar } from "@/components/ui/avatar";
-import { Loader2 } from "@/components/ui/icons";
+import { Check, Loader2 } from "@/components/ui/icons";
 import { initial } from "@/lib/utils";
 import { createVirtualizer } from "@/lib/virtualizer";
 
@@ -71,6 +71,19 @@ function ChatMessage(props: {
           >
             {props.row.text ?? "..."}{" "}
             <span class="ml-2 text-xs text-gray-400">{formatTime(props.row.time)}</span>
+            <Show when={props.row.mine}>
+              <span
+                class="ml-1 inline-flex align-middle text-white"
+                role="img"
+                aria-label={props.row.message ? "Sent" : "Pending"}
+                title={props.row.message ? "Sent" : "Pending"}
+              >
+                <Check class="h-4 w-4" />
+                <Show when={props.row.message}>
+                  <Check class="-ml-2 h-4 w-4" />
+                </Show>
+              </span>
+            </Show>
           </span>
         </div>
       </div>
@@ -100,7 +113,6 @@ const fromOutbox = (record: OutboxRecord) => ({
 
 function VirtualRow(props: {
   item: VirtualItem;
-  faded: boolean;
   measure: (element: HTMLElement | null) => void;
   children: JSX.Element;
 }) {
@@ -114,7 +126,7 @@ function VirtualRow(props: {
     <div
       ref={element}
       data-index={props.item.index}
-      class={["absolute top-0 left-0 min-h-18.75 w-full", { "opacity-60": props.faded }]}
+      class="absolute top-0 left-0 min-h-18.75 w-full"
       style={{ transform: `translateY(${props.item.start}px)` }}
     >
       {props.children}
@@ -163,9 +175,13 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     setItems(loaded);
   };
 
+  let pendingRead = 0;
   const showPending = async (contactId: number) => {
-    const outbox = await sessionStore.listOutbox().catch(() => []);
-    setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+    const read = ++pendingRead;
+    const outbox = await sessionStore.listOutbox().catch(() => null);
+    if (outbox && read === pendingRead) {
+      setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+    }
   };
 
   const ids = createMemo(() => ({ contactId: props.friend.id, userId: props.sessionUser.id }), {
@@ -175,10 +191,15 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   // From here on, whatever arrives or is sent is shown without fetching it.
   let isLoaded = false;
   createEffect(ids, ({ contactId, userId }) =>
-    onDelivery((messages) => {
+    onDelivery((messages, sent) => {
       const theirs = messages.filter(
         ({ senderId, recipientId }) => senderId === contactId || recipientId === contactId,
       );
+      const message = theirs[0];
+      if (sent && message) {
+        commit([{ ...fromOutbox(sent), message }]);
+        return;
+      }
       void (async () => {
         if (theirs.length > 0) {
           commit(await decrypt(theirs, userId, contactId));
@@ -255,11 +276,23 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
 
   const rows = createMemo(() => {
     const sent = new Set(items().map((item) => item.key));
+    const optimistic = chat.pending.filter(({ contactId }) => contactId === props.friend.id);
+    const optimisticIds = new Set(optimistic.map(({ id }) => id));
     return [
       ...items(),
       ...pending()
-        .filter(({ id }) => !sent.has(id))
+        .filter(({ id }) => !sent.has(id) && !optimisticIds.has(id))
         .map(fromOutbox),
+      ...optimistic
+        .filter(({ id }) => !sent.has(id))
+        .map(({ id, text, time }) => ({
+          key: id,
+          message: null,
+          mine: true,
+          text,
+          time,
+          failed: false,
+        })),
     ];
   });
 
@@ -307,7 +340,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
           {(item) => (
             <Show when={rows()[item().index]}>
               {(row) => (
-                <VirtualRow item={item()} faded={row().message === null} measure={measure}>
+                <VirtualRow item={item()} measure={measure}>
                   <ChatMessage
                     row={row()}
                     follows={rows()[item().index - 1]?.mine === row().mine}

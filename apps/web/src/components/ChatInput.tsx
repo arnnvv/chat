@@ -3,13 +3,12 @@ import type { Friend } from "@chat/core/types";
 import { createEffect, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
 
-import { chat, sendWaiting, takeReturned } from "@/chat";
+import { addPending, chat, removePending, sendWaiting, takeReturned } from "@/chat";
 import { Button } from "@/components/ui/button";
 
 export const ChatInput = (props: { onSent: () => void; receiver: Friend; sessionId: number }) => {
   let textarea!: HTMLTextAreaElement;
   const [input, setInput] = createSignal("");
-  const [waiting, setWaiting] = createSignal(0);
   let queue: Promise<unknown> = Promise.resolve();
 
   // Text the server refused goes back where it was typed.
@@ -40,9 +39,11 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
     const { sessionId } = props;
     textarea.value = "";
     setInput("");
-    setWaiting((count) => count + 1);
+    textarea.focus();
+    const id = crypto.randomUUID();
+    addPending({ id, contactId: receiver.id, text: trimmed, time: Date.now() });
     // One at a time, so messages are stored in the order they were typed.
-    const turn = queue.then(() => queueMessage(receiver, sessionId, trimmed));
+    const turn = queue.then(() => queueMessage(receiver, sessionId, trimmed, id));
     queue = turn.catch(() => undefined);
 
     try {
@@ -50,12 +51,10 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
       // Stored on this device now. Sending it goes on in the background.
       void sendWaiting().then(() => props.onSent());
     } catch (e) {
+      removePending(id);
       const errorMessage = e instanceof Error ? e.message : "An unknown error occurred.";
       toast.error(`Failed to send message: ${errorMessage}`, { id: "message-error" });
       setInput((current) => (current ? `${trimmed}\n${current}` : trimmed));
-    } finally {
-      setWaiting((count) => count - 1);
-      textarea.focus();
     }
   };
 
@@ -85,7 +84,7 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
 
         <div class="absolute right-0 bottom-0 flex justify-between py-2 pr-2 pl-3">
           <div class="shrink-0">
-            <Button isLoading={waiting() > 0} onClick={() => void sendMessage()} type="button">
+            <Button onClick={() => void sendMessage()} type="button">
               Send
             </Button>
           </div>

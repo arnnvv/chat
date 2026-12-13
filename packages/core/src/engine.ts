@@ -675,10 +675,10 @@ export async function queueMessage(
   contact: { id: number; username: string | null },
   currentUserId: number,
   body: string,
+  id = globalThis.crypto.randomUUID(),
 ) {
   const senderDeviceId = await getOwnDeviceId();
   const targets = await resolveMessageTargets(contact);
-  const id = globalThis.crypto.randomUUID();
   const createdAt = nextCreatedAt();
   const plaintext = sealEnvelope({
     id,
@@ -747,7 +747,10 @@ export interface OutboxResult {
  * Sends everything waiting, oldest first. Resending is safe: the server stores
  * each client message id once. Stops at the first temporary failure.
  */
-export async function flushOutbox(onSending?: (clientMessageId: string) => void) {
+export async function flushOutbox(
+  onSending?: (clientMessageId: string) => void,
+  onSent?: (entry: OutboxResult["sent"][number]) => void,
+) {
   return withLock("chat-outbox", async () => {
     const result: OutboxResult = { sent: [], rejected: [] };
     for (const record of await sessionStore.listOutbox()) {
@@ -756,6 +759,7 @@ export async function flushOutbox(onSending?: (clientMessageId: string) => void)
         const message = await api().sendMessage(record.input);
         await sessionStore.completeOutbox(record, record.input.senderDeviceId, message.id);
         result.sent.push({ record, message });
+        onSent?.({ record, message });
       } catch (error) {
         if (!(error instanceof ApiError) || !error.permanent) {
           break;
