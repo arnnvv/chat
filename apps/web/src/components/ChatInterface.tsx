@@ -136,13 +136,13 @@ export function ChatInterface(props: { friend: Friend }) {
         )}
       </Show>
 
-      <div class="flex h-16 shrink-0 items-center gap-3 border-b px-4 md:px-6">
-        <Avatar class="h-9 w-9" src={props.friend.picture || ""}>
+      <div class="flex h-14 shrink-0 items-center gap-3 border-b px-3 md:pr-16 md:pl-6">
+        <Avatar class="h-8 w-8 text-sm" src={props.friend.picture || ""}>
           {initial(props.friend)}
         </Avatar>
         <div class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate font-semibold">{props.friend.username}</span>
-          <span class="truncate text-sm text-muted-foreground">{props.friend.email}</span>
+          <span class="truncate text-sm leading-5 font-semibold">{props.friend.username}</span>
+          <span class="truncate text-xs leading-4 text-muted-foreground">{props.friend.email}</span>
         </div>
         <button
           type="button"
@@ -161,7 +161,7 @@ export function ChatInterface(props: { friend: Friend }) {
         {(current) => (
           <div
             class={[
-              "shrink-0 border-b border-l-4 px-4 py-2.5 text-sm md:px-6",
+              "shrink-0 border-b border-l-4 px-3 py-2 text-sm md:pl-5",
               current().urgent
                 ? "border-l-destructive bg-destructive/8 text-destructive"
                 : "border-l-muted-foreground/50 bg-accent text-foreground",

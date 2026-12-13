@@ -23,7 +23,7 @@ export const FriendRequests = () => (
     fallback={<p class="text-sm text-muted-foreground italic">No friend requests..</p>}
   >
     {(request) => (
-      <div class="flex items-center gap-3 rounded-lg border bg-card py-2.5 pr-2.5 pl-4">
+      <div class="flex items-center gap-3 border-b py-2.5">
         <UserPlus class="h-5 w-5 shrink-0 text-muted-foreground" />
         <p class="min-w-0 flex-1 truncate font-medium">{request().username || request().email}</p>
         <button

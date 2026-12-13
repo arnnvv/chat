@@ -30,27 +30,28 @@ export function DashboardLayout(props: { children: JSX.Element }) {
   );
 
   // On phones a conversation gets the whole screen, the sidebar is the home
-  // screen, and other pages come before it. From md up, both sit side by side.
+  // screen, and other pages come before it. From md up the logo heads the
+  // sidebar, and the pane beside it runs from the top of the window.
   return (
-    <div class="flex h-dvh flex-col">
-      <header class="flex h-14 shrink-0 items-center border-b px-4">
+    <div class="flex h-dvh flex-col md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[3.5rem_minmax(0,1fr)]">
+      <header class="flex h-12 shrink-0 items-center border-b px-4 md:col-start-1 md:row-start-1 md:h-14 md:border-r md:border-b-0">
         <a href="/dashboard" class="-m-1 rounded-md p-1">
           <Logo />
         </a>
       </header>
       <div
         class={[
-          "flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-visible",
+          "flex min-h-0 flex-1 flex-col md:contents",
           { "overflow-y-auto": view() !== "chat" },
         ]}
       >
         <div
           class={[
-            "flex-col border-b md:flex md:overflow-y-auto md:border-r md:border-b-0",
+            "flex-col border-b md:col-start-1 md:row-start-2 md:flex md:overflow-y-auto md:border-r md:border-b-0",
             view() === "chat" ? "hidden" : "flex",
           ]}
         >
-          <nav class="flex flex-1 flex-col p-3">
+          <nav class="flex flex-1 flex-col px-3 pt-2 pb-3">
             <ul class="flex flex-1 flex-col gap-6">
               <li class="flex flex-col">
                 <Show when={chat.loaded} fallback={<ChatListSkeleton />}>
@@ -93,7 +94,7 @@ export function DashboardLayout(props: { children: JSX.Element }) {
         </div>
         <div
           class={[
-            "relative min-w-0 md:h-full",
+            "relative min-w-0 md:col-start-2 md:row-span-2 md:row-start-1 md:h-full",
             view() === "chat" ? "flex min-h-0 flex-1 flex-col" : "md:overflow-y-auto",
             { "order-first md:order-none": view() === "page" },
           ]}

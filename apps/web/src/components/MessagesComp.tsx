@@ -48,11 +48,11 @@ function ChatMessage(props: {
         </Avatar>
         <div
           class={[
-            "max-w-[min(34rem,calc(100%-4.5rem))] min-w-0 rounded-2xl px-3 py-1.5 text-message wrap-break-word",
-            props.row.mine ? "bg-mine" : "border bg-card",
+            "max-w-[min(36rem,80%)] min-w-0 rounded-lg px-3 py-1.5 text-message wrap-break-word",
+            props.row.mine ? "bg-mine" : "bg-muted",
             {
-              "rounded-br-md": props.row.mine && !props.follows,
-              "rounded-bl-md": !props.row.mine && !props.follows,
+              "rounded-br-sm": props.row.mine && !props.follows,
+              "rounded-bl-sm": !props.row.mine && !props.follows,
             },
           ]}
         >
@@ -313,7 +313,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     <div
       ref={scroller}
       id="messages"
-      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4 [overflow-anchor:none] md:px-6"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none] md:px-6"
       onScroll={() => {
         atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
         if (scroller.scrollTop < 200) {
@@ -321,7 +321,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         }
       }}
     >
-      <div class="relative mx-auto w-full max-w-3xl" style={{ height: `${totalSize()}px` }}>
+      <div class="relative w-full" style={{ height: `${totalSize()}px` }}>
         <Show when={isLoadingMore() && hasMore()}>
           <div class="absolute inset-x-0 top-0 my-4 flex justify-center">
             <Loader2 class="h-5 w-5 animate-spin text-muted-foreground" />

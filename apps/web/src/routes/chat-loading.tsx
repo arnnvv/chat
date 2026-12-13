@@ -13,12 +13,12 @@ const ROWS = [
 export function ChatLoading() {
   return (
     <div class="flex min-h-0 flex-1 flex-col md:h-full">
-      <div class="flex h-16 shrink-0 items-center gap-3 border-b px-4 md:px-6">
-        <Skeleton circle width={36} height={36} />
+      <div class="flex h-14 shrink-0 items-center gap-3 border-b px-3 md:pl-6">
+        <Skeleton circle width={32} height={32} />
         <Skeleton width={160} height={16} />
       </div>
       <div class="min-h-0 flex-1 overflow-hidden px-3 md:px-6">
-        <div class="mx-auto w-full max-w-3xl space-y-3 pt-3">
+        <div class="space-y-3 pt-3">
           <For each={ROWS}>
             {(row) => (
               <div class={["flex items-end gap-2", { "flex-row-reverse": row.mine }]}>
@@ -29,7 +29,7 @@ export function ChatLoading() {
           </For>
         </div>
       </div>
-      <div class="h-[3.75rem] shrink-0 border-t" />
+      <div class="h-15 shrink-0" />
     </div>
   );
 }

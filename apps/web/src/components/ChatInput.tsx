@@ -59,8 +59,8 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
   };
 
   return (
-    <div class="shrink-0 border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6">
-      <div class="mx-auto flex max-w-3xl items-end gap-2 rounded-xl border border-input bg-card p-1.5 pl-3 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+    <div class="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 md:pb-4">
+      <div class="flex items-end gap-2 rounded-lg bg-muted p-1.5 pl-3 focus-within:outline-2 focus-within:outline-ring">
         <textarea
           ref={textarea}
           onKeyDown={(event) => {
