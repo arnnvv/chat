@@ -15,7 +15,7 @@ export const DropdownMenuContent = (props: { class?: string; children: JSX.Eleme
   <Menu.Portal>
     <Menu.Content
       class={cn(
-        "z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none",
+        "z-50 min-w-40 overflow-hidden rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none",
         "data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-expanded:animate-in data-expanded:fade-in-0 data-expanded:zoom-in-95",
         props.class,
       )}
@@ -26,7 +26,10 @@ export const DropdownMenuContent = (props: { class?: string; children: JSX.Eleme
 );
 
 export const DropdownMenuItem = (props: { onSelect: () => void; children: JSX.Element }) => (
-  <Menu.Item class="outline-none" onSelect={() => props.onSelect()}>
+  <Menu.Item
+    class="flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none data-highlighted:bg-accent"
+    onSelect={() => props.onSelect()}
+  >
     {props.children}
   </Menu.Item>
 );

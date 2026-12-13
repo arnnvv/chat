@@ -8,7 +8,7 @@ type DivProps = Omit<ComponentProps<"div">, "class"> & { class?: string };
 export const Card = (props: DivProps) => (
   <div
     {...omit(props, "class")}
-    class={cn("rounded-lg border bg-card text-card-foreground shadow-sm", props.class)}
+    class={cn("rounded-lg border bg-card text-card-foreground", props.class)}
   />
 );
 
@@ -19,7 +19,7 @@ export const CardHeader = (props: DivProps) => (
 export const CardTitle = (props: Omit<ComponentProps<"h3">, "class"> & { class?: string }) => (
   <h3
     {...omit(props, "class")}
-    class={cn("text-2xl leading-none font-semibold tracking-tight", props.class)}
+    class={cn("text-xl leading-tight font-semibold tracking-tight", props.class)}
   />
 );
 

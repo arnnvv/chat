@@ -1,71 +1,35 @@
+import { For } from "solid-js";
+
 import { Skeleton } from "@/components/ui/skeleton";
+
+const ROWS = [
+  { mine: true, width: 150 },
+  { mine: true, width: 110 },
+  { mine: false, width: 180 },
+  { mine: true, width: 140 },
+  { mine: false, width: 120 },
+];
 
 export function ChatLoading() {
   return (
-    <div class="flex h-full flex-col items-center">
-      <Skeleton class="mb-4" height={40} width={400} />
-      <div class="max-h-full w-full flex-1 overflow-y-scroll">
-        <div class="flex h-full flex-auto flex-col p-6">
-          <div class="flex h-full flex-auto shrink-0 flex-col rounded-2xl bg-gray-50 p-4">
-            <div class="mb-4 flex h-full flex-col overflow-x-auto">
-              <div class="flex h-full flex-col">
-                <div class="grid grid-cols-12 gap-y-2">
-                  <div class="col-start-6 col-end-13 rounded-lg p-3">
-                    <div class="flex flex-row-reverse items-center justify-start">
-                      <div class="relative h-10 w-10">
-                        <Skeleton width={40} height={40} borderRadius={999} />
-                      </div>
-                      <div class="relative mr-3 rounded-xl border border-gray-100 bg-indigo-100 px-4 py-2 text-sm text-black">
-                        <Skeleton class="ml-2" width={150} height={20} />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="col-start-6 col-end-13 rounded-lg p-3">
-                    <div class="flex flex-row-reverse items-center justify-start">
-                      <div class="relative h-10 w-10">
-                        <Skeleton width={40} height={40} borderRadius={999} />
-                      </div>
-                      <div class="relative mr-3 rounded-xl border border-gray-100 bg-indigo-100 px-4 py-2 text-sm text-black">
-                        <Skeleton class="ml-2" width={150} height={20} />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="col-start-1 col-end-8 rounded-lg p-3">
-                    <div class="flex flex-row items-center">
-                      <div class="relative h-10 w-10">
-                        <Skeleton width={40} height={40} borderRadius={999} />
-                      </div>
-                      <div class="relative ml-3 rounded-xl border border-gray-100 bg-white px-4 py-2 text-sm">
-                        <Skeleton class="ml-2" width={150} height={20} />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="col-start-6 col-end-13 rounded-lg p-3">
-                    <div class="flex flex-row-reverse items-center justify-start">
-                      <div class="relative h-10 w-10">
-                        <Skeleton width={40} height={40} borderRadius={999} />
-                      </div>
-                      <div class="relative mr-3 rounded-xl border border-gray-100 bg-indigo-100 px-4 py-2 text-sm text-black">
-                        <Skeleton class="ml-2" width={150} height={20} />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="col-start-1 col-end-8 rounded-lg p-3">
-                    <div class="flex flex-row items-center">
-                      <div class="relative h-10 w-10">
-                        <Skeleton width={40} height={40} borderRadius={999} />
-                      </div>
-                      <div class="relative ml-3 rounded-xl border border-gray-100 bg-white px-4 py-2 text-sm">
-                        <Skeleton class="ml-2" width={150} height={20} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+    <div class="flex min-h-0 flex-1 flex-col md:h-full">
+      <div class="flex h-16 shrink-0 items-center gap-3 border-b px-4 md:px-6">
+        <Skeleton circle width={36} height={36} />
+        <Skeleton width={160} height={16} />
+      </div>
+      <div class="min-h-0 flex-1 overflow-hidden px-3 md:px-6">
+        <div class="mx-auto w-full max-w-3xl space-y-3 pt-3">
+          <For each={ROWS}>
+            {(row) => (
+              <div class={["flex items-end gap-2", { "flex-row-reverse": row.mine }]}>
+                <Skeleton circle width={28} height={28} />
+                <Skeleton width={row.width} height={34} borderRadius={16} />
               </div>
-            </div>
-          </div>
+            )}
+          </For>
         </div>
       </div>
+      <div class="h-[3.75rem] shrink-0 border-t" />
     </div>
   );
 }

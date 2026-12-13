@@ -36,7 +36,7 @@ export function Avatar(props: AvatarProps) {
       <Show
         when={props.src && loaded() === props.src}
         fallback={
-          <span class="flex h-full w-full items-center justify-center rounded-full bg-muted">
+          <span class="flex h-full w-full items-center justify-center rounded-full bg-secondary text-[0.8em] font-medium text-muted-foreground">
             {props.children}
           </span>
         }

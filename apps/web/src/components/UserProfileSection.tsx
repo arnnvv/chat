@@ -7,16 +7,16 @@ import { MemberContext } from "@/session";
 export function UserProfileSection() {
   const user = useContext(MemberContext);
   return (
-    <div class="flex flex-1 items-center gap-x-4 px-6 py-3 text-sm leading-6 font-semibold text-gray-900">
-      <div class="relative h-8 w-8 bg-gray-50">
-        <Avatar src={user().picture || ""} alt="@shadcn">
-          {initial(user())}
-        </Avatar>
-      </div>
+    <div class="flex items-center gap-3 px-2 py-1 text-sm">
+      <Avatar class="h-8 w-8" src={user().picture || ""} alt="@shadcn">
+        {initial(user())}
+      </Avatar>
       <span class="sr-only">Your profile</span>
-      <div class="flex flex-col">
-        <span aria-hidden="true">{user().username}</span>
-        <span class="text-xs text-zinc-400" aria-hidden="true">
+      <div class="flex min-w-0 flex-col">
+        <span class="truncate font-medium" aria-hidden="true">
+          {user().username}
+        </span>
+        <span class="truncate text-xs text-muted-foreground" aria-hidden="true">
           {user().email}
         </span>
       </div>

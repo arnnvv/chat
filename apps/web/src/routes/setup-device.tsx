@@ -290,12 +290,12 @@ export function SetupDevicePage() {
       when={!isOtherAccount()}
       fallback={<OtherAccount onDone={() => window.location.reload()} />}
     >
-      <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+      <div class="flex min-h-dvh items-center justify-center bg-background p-4">
         <Card class="w-full max-w-md">
           <form onSubmit={handleSubmit}>
             <CardHeader>
-              <CardTitle class="flex items-center gap-2 text-2xl">
-                <KeyRound class="h-6 w-6" />
+              <CardTitle class="flex items-center gap-2">
+                <KeyRound class="h-5 w-5 text-muted-foreground" />
                 Secure Device Setup
               </CardTitle>
               <CardDescription>
@@ -319,7 +319,7 @@ export function SetupDevicePage() {
                       : "Set up with your passkey"}
                 </Button>
                 <Show when={loadFailed()}>
-                  <p class="text-sm text-red-600" role="alert">
+                  <p class="text-sm text-destructive" role="alert">
                     Couldn't load your account. Reload the page to retry.
                   </p>
                 </Show>

@@ -10,14 +10,14 @@ import { Separator } from "@/components/ui/seperator";
 
 function LoginForm() {
   return (
-    <Card class="w-full max-w-md border-none bg-gray-100 shadow-none">
-      <CardHeader class="space-y-2 pb-6">
-        <CardTitle class="text-center text-3xl font-bold">Sign In</CardTitle>
+    <Card class="w-full max-w-sm">
+      <CardHeader class="space-y-1.5 pb-6">
+        <CardTitle class="text-center text-2xl">Sign In</CardTitle>
         <p class="text-center text-sm text-muted-foreground">
           Enter your email and password to access your account
         </p>
       </CardHeader>
-      <CardContent class="space-y-8">
+      <CardContent>
         <ActionForm reset action={logInAction} onSuccess={() => "/"}>
           <div class="space-y-4">
             <div class="space-y-2">
@@ -30,7 +30,6 @@ function LoginForm() {
                 placeholder="email@example.com"
                 type="email"
                 required
-                class="w-full rounded-md border px-3 py-2"
               />
             </div>
             <div class="space-y-2">
@@ -40,7 +39,7 @@ function LoginForm() {
                 </Label>
                 <a
                   href="/forgot-password"
-                  class="text-xs text-blue-600 hover:text-blue-800 hover:underline"
+                  class="text-xs text-highlight underline-offset-2 hover:underline"
                 >
                   Forgot Password?
                 </a>
@@ -51,34 +50,33 @@ function LoginForm() {
                 id="password"
                 placeholder="********"
                 required
-                class="w-full rounded-md border px-3 py-2"
               />
             </div>
           </div>
-          <Button type="submit" class="mt-6 w-full bg-black py-2 text-white hover:bg-gray-800">
+          <Button type="submit" class="mt-6 w-full">
             Sign In
           </Button>
         </ActionForm>
       </CardContent>
-      <CardFooter class="flex flex-col items-center space-y-6">
+      <CardFooter class="flex flex-col items-center gap-4">
         <p class="text-sm text-muted-foreground">
           Don't have an account?{" "}
-          <a href="/signup" class="font-medium text-blue-600 hover:text-blue-800 hover:underline">
+          <a href="/signup" class="font-medium text-highlight underline-offset-2 hover:underline">
             Create one
           </a>
         </p>
         <div class="w-full">
-          <div class="relative py-4">
+          <div class="relative py-3">
             <div class="absolute inset-0 flex items-center">
               <Separator class="w-full" />
             </div>
-            <div class="relative flex justify-center text-xs uppercase">
-              <span class="bg-gray-100 px-2 text-muted-foreground">Or continue with</span>
+            <div class="relative flex justify-center text-xs">
+              <span class="bg-card px-2 text-muted-foreground">Or continue with</span>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-2 gap-2">
             <a href={`${API_ORIGIN}/login/google`} rel="external" class="w-full">
-              <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
+              <Button variant="outline" class="w-full">
                 <svg class="mr-2 h-5 w-5" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -102,7 +100,7 @@ function LoginForm() {
               </Button>
             </a>
             <a href={`${API_ORIGIN}/login/github`} rel="external" class="w-full">
-              <Button variant="outline" class="w-full bg-white py-2 hover:bg-gray-100">
+              <Button variant="outline" class="w-full">
                 <Github class="mr-2 h-5 w-5" />
                 GitHub
               </Button>
@@ -116,7 +114,7 @@ function LoginForm() {
 
 export function LoginPage() {
   return (
-    <div class="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+    <div class="flex min-h-dvh items-center justify-center bg-background p-4">
       <LoginForm />
     </div>
   );
