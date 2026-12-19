@@ -4,12 +4,18 @@ import { createEffect, createSignal } from "solid-js";
 import { toast } from "solid-sonner";
 
 import { addPending, chat, removePending, sendWaiting, takeReturned } from "@/chat";
-import { Button } from "@/components/ui/button";
 
 export const ChatInput = (props: { onSent: () => void; receiver: Friend; sessionId: number }) => {
   let textarea!: HTMLTextAreaElement;
   const [input, setInput] = createSignal("");
+  const [pressed, setPressed] = createSignal(false);
   let queue: Promise<unknown> = Promise.resolve();
+
+  // Brief press animation on the send button, so Enter gives the same feedback as a click.
+  const flash = () => {
+    setPressed(true);
+    setTimeout(() => setPressed(false), 150);
+  };
 
   // Text the server refused goes back where it was typed.
   createEffect(
@@ -66,6 +72,7 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
               event.preventDefault();
+              flash();
               void sendMessage();
             }
           }}
@@ -75,9 +82,30 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
           placeholder={`Message ${props.receiver.username}`}
           class="block max-h-40 min-h-8 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-base leading-6 placeholder:text-muted-foreground focus:outline-none md:text-message"
         />
-        <Button class="shrink-0" size="sm" onClick={() => void sendMessage()} type="button">
-          Send
-        </Button>
+        <button
+          type="button"
+          aria-label="Send message"
+          disabled={!input().trim()}
+          onClick={() => {
+            flash();
+            void sendMessage();
+          }}
+          class={`flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all duration-150 hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/50 ${pressed() ? "scale-90 opacity-80" : "scale-100"}`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            class="size-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 19V5" />
+            <path d="m5 12 7-7 7 7" />
+          </svg>
+        </button>
       </div>
     </div>
   );
