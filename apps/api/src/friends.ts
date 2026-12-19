@@ -5,12 +5,21 @@ import type { Services } from "@/context";
 import type { MessageRow, UserRow } from "@/db/rows";
 import { body, type Env, email, fail, id, limit, requireVerified } from "@/http";
 
-/** Fire and forget would be cut off when the function returns. */
-export async function notify(services: Services, userId: number, event: string, data: unknown) {
+const PUSHER_MAX_CHANNELS = 100;
+
+/**
+ * Tells these people's open tabs to fetch, in one call per 100 people. Fire
+ * and forget would be cut off when the function returns. Only a hint: clients
+ * also sync when they reconnect, so a failure is logged and nothing more.
+ */
+export async function notify(services: Services, userIds: number[], event: string, data: unknown) {
+  const channels = [...new Set(userIds)].map((userId) => `private-user__${userId}`);
+  const batches = Array.from({ length: Math.ceil(channels.length / PUSHER_MAX_CHANNELS) }, (_, i) =>
+    channels.slice(i * PUSHER_MAX_CHANNELS, (i + 1) * PUSHER_MAX_CHANNELS),
+  );
   try {
-    await services.publish(`private-user__${userId}`, event, data);
+    await Promise.all(batches.map((batch) => services.publish(batch, event, data)));
   } catch (error) {
-    // Only a hint to fetch sooner; clients also sync when they reconnect.
     console.error("Realtime:", error);
   }
 }
@@ -52,8 +61,7 @@ export async function friendIds(services: Services, me: number) {
 
 /** Tells everyone who encrypts for this person to look at their devices again. */
 export async function notifyDevices(services: Services, me: number) {
-  const told = [me, ...(await friendIds(services, me))];
-  await Promise.all(told.map((userId) => notify(services, userId, "devices", { userId: me })));
+  await notify(services, [me, ...(await friendIds(services, me))], "devices", { userId: me });
 }
 
 export const friends = new Hono<Env>();
@@ -148,7 +156,7 @@ friends.post("/friends/requests", requireVerified, async (c) => {
       VALUES (${me.id}, ${friend.id}, 'pending')
     `;
   });
-  await notify(services, friend.id, "incoming_friend_request", {
+  await notify(services, [friend.id], "incoming_friend_request", {
     senderId: me.id,
     senderName: me.username,
     senderImage: me.picture,
@@ -174,9 +182,7 @@ for (const [action, status] of [
       fail(404, "Friend Request not found");
     }
     if (status === "accepted") {
-      await Promise.all(
-        [requester, me].map((userId) => notify(services, userId, "new_friend", {})),
-      );
+      await notify(services, [requester, me], "new_friend", {});
     }
     return c.json({
       message: `Friend request ${status === "accepted" ? "accepted" : "rejected"}`,

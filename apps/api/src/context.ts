@@ -6,7 +6,8 @@ export interface Services {
   db: Db;
   config: Config;
   sendMail(to: string, subject: string, text: string): Promise<void>;
-  publish(channel: string, event: string, data: unknown): Promise<void>;
+  /** One event to up to 100 channels. */
+  publish(channels: string[], event: string, data: unknown): Promise<void>;
   authorizeChannel(socketId: string, channel: string): unknown;
   uploadImage(file: File): Promise<string>;
   isPasswordBreached(password: string): Promise<boolean>;

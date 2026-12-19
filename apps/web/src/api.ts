@@ -79,7 +79,8 @@ export const api = {
     ),
 
   devices: () => get<{ devices: PublicDeviceInfo[]; passkeyPublicKeys: string[] }>("/devices"),
-  publishDevice: (input: PublishKeyBundleInput) => post<{ deviceId: number }>("/devices", input),
+  publishDevice: (input: PublishKeyBundleInput) =>
+    post<{ deviceId: number; syncFrom: number }>("/devices", input),
 };
 
 export const transport: ChatTransport = {

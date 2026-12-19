@@ -82,7 +82,7 @@ messageRoutes.post("/messages", requireVerified, async (c) => {
 
   // Ids only: ciphertext for many devices would exceed Pusher's event limit.
   const event = { id: row.id, senderId: me, recipientId: receiverId, clientMessageId };
-  await Promise.all([me, receiverId].map((user) => notify(services, user, "message", event)));
+  await notify(services, [me, receiverId], "message", event);
   return c.json(toMessage(row));
 });
 
@@ -96,11 +96,18 @@ messageRoutes.get("/messages", requireVerified, async (c) => {
   const cursor = c.req.query("before");
   // Ids are unique, unlike timestamps, so a page can't skip a message.
   const before = cursor ? id(cursor) : null;
+  // Each direction reads at most one page from its index, newest first, rather
+  // than the whole conversation being sorted for deep pages.
   const rows = await services.db<MessageRow>`
-    SELECT * FROM chat_messages
-    WHERE ((sender_id = ${me} AND recipient_id = ${contact})
-        OR (sender_id = ${contact} AND recipient_id = ${me}))
-      AND (${before}::int IS NULL OR id < ${before})
+    (SELECT * FROM chat_messages
+     WHERE sender_id = ${me} AND recipient_id = ${contact}
+       AND (${before}::int IS NULL OR id < ${before})
+     ORDER BY id DESC LIMIT ${PAGE + 1})
+    UNION ALL
+    (SELECT * FROM chat_messages
+     WHERE sender_id = ${contact} AND recipient_id = ${me}
+       AND (${before}::int IS NULL OR id < ${before})
+     ORDER BY id DESC LIMIT ${PAGE + 1})
     ORDER BY id DESC
     LIMIT ${PAGE + 1}
   `;

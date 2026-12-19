@@ -162,17 +162,21 @@ keys.post("/devices", requireVerified, async (c) => {
     passkeyCertificate = serialized;
   }
 
-  const deviceId = await services.db.transaction(async (sql) => {
-    const [device] = await sql<{ id: number }>`
+  const registered = await services.db.transaction(async (sql) => {
+    // Nothing before `sync_from` can be for this device: a sender must see the
+    // device, which is after this commits, before its message gets an id.
+    // Kept when the same keys register again, as they may have been used.
+    const [device] = await sql<{ id: number; sync_from: number | null }>`
       INSERT INTO chat_devices AS d
-        (user_id, public_key, identity_signing_public_key, name, passkey_certificate)
+        (user_id, public_key, identity_signing_public_key, name, passkey_certificate, sync_from)
       VALUES
-        (${me}, ${devicePublicKey}, ${identitySigningPublicKey}, ${name}, ${passkeyCertificate})
+        (${me}, ${devicePublicKey}, ${identitySigningPublicKey}, ${name}, ${passkeyCertificate},
+         (SELECT COALESCE(max(id), 0) FROM chat_messages))
       ON CONFLICT (user_id, public_key) DO UPDATE SET
         identity_signing_public_key = excluded.identity_signing_public_key,
         name = excluded.name,
         passkey_certificate = COALESCE(excluded.passkey_certificate, d.passkey_certificate)
-      RETURNING id
+      RETURNING id, sync_from
     `;
     await sql`DELETE FROM chat_device_one_time_prekeys WHERE device_id = ${device.id}`;
     await replaceSignedPreKey(sql, device.id, preKey);
@@ -184,10 +188,10 @@ keys.post("/devices", requireVerified, async (c) => {
         ${oneTime.map((key) => key.publicKey)}::text[]
       )
     `;
-    return device.id;
+    return { deviceId: device.id, syncFrom: device.sync_from ?? 0 };
   });
   await notifyDevices(services, me);
-  return c.json({ deviceId });
+  return c.json(registered);
 });
 
 async function replaceSignedPreKey(sql: Sql, deviceId: number, key: SignedPreKeyInput) {

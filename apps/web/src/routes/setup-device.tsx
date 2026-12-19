@@ -240,7 +240,7 @@ export function SetupDevicePage() {
       );
       await sessionStore.saveOneTimePreKeys(oneTimePreKeys);
 
-      const { deviceId } = await api.publishDevice({
+      const { deviceId, syncFrom } = await api.publishDevice({
         devicePublicKey: encodeBase64(identityDhKeyPair.publicKey),
         identitySigningPublicKey: encodeBase64(signingKeyPair.publicKey),
         deviceName: name || describeBrowser(),
@@ -267,6 +267,8 @@ export function SetupDevicePage() {
         signedPreKeySignature,
         { isActive: true },
       );
+      // Nothing older can be for this device, so there is no need to fetch it.
+      await cryptoStore.saveSyncCursor(Math.max(syncFrom, await cryptoStore.getSyncCursor()));
       await cryptoStore.saveDeviceId(String(deviceId));
       if (passkey) {
         await trustStore.saveOwnPasskey(
