@@ -1,4 +1,4 @@
-import { decryptConversationMessage, describeDecryptionFailure } from "@chat/core/engine";
+import { decryptConversationMessages, describeDecryptionFailure } from "@chat/core/engine";
 import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import type { Friend, Message, SafeUser } from "@chat/core/types";
 import type { JSX } from "@solidjs/web";
@@ -138,28 +138,29 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   /** Distance from the end, while older messages are added above. */
   let anchor: number | null = null;
 
-  const decrypt = (messages: Message[], currentUserId: number, contactId: number) =>
-    Promise.all(
-      messages.map(async (message) => {
-        const base = { key: keyOf(message), message, mine: message.senderId === currentUserId };
-        try {
-          const opened = await decryptConversationMessage({ message, currentUserId, contactId });
-          return {
+  // One batch: stored text is read in one go, and anything new is saved together.
+  const decrypt = async (messages: Message[], currentUserId: number, contactId: number) => {
+    const outcomes = await decryptConversationMessages(
+      messages.map((message) => ({ message, currentUserId, contactId })),
+    ).catch((error: unknown) => messages.map(() => ({ ok: false as const, error })));
+    return messages.map((message, index) => {
+      const base = { key: keyOf(message), message, mine: message.senderId === currentUserId };
+      const outcome = outcomes[index];
+      return outcome?.ok
+        ? {
             ...base,
-            text: opened.plaintext,
-            time: opened.sentAt ?? Date.parse(message.createdAt),
+            text: outcome.plaintext,
+            time: outcome.sentAt ?? Date.parse(message.createdAt),
             failed: false,
-          };
-        } catch (error) {
-          return {
+          }
+        : {
             ...base,
-            text: describeDecryptionFailure(error),
+            text: describeDecryptionFailure(outcome?.error),
             time: Date.parse(message.createdAt),
             failed: true,
           };
-        }
-      }),
-    );
+    });
+  };
 
   const commit = (next: Shown[]) => {
     loaded = merge(loaded, next);

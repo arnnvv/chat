@@ -16,7 +16,12 @@ import {
   generateX25519KeyPair,
   type KeyPair,
 } from "@chat/core/primitives";
-import { type DeviceSessions, type OutboxRecord, sessionStore } from "@chat/core/session-store";
+import {
+  type CachedMessage,
+  type DeviceSessions,
+  type OutboxRecord,
+  sessionStore,
+} from "@chat/core/session-store";
 import {
   deviceKeys,
   isUsable,
@@ -30,7 +35,6 @@ import {
   type ChatTransport,
   type DeviceStateResponse,
   type Message,
-  type PublicDeviceInfo,
 } from "@chat/core/types";
 import {
   envelopeToTransport,
@@ -212,7 +216,7 @@ async function encryptForTrustedDevice(device: TrustedDevice, plaintext: Uint8Ar
     }
 
     const signedPreKey = decodeBase64(bundle.signedPreKey.publicKey);
-    const x3dhResult = initiateX3DH(identityKeys.dhKeyPair, {
+    const x3dhResult = await initiateX3DH(identityKeys.dhKeyPair, {
       identityKey: pinnedSigningKey,
       identityDHKey: pinnedDHKey,
       signedPreKey,
@@ -237,7 +241,7 @@ async function encryptForTrustedDevice(device: TrustedDevice, plaintext: Uint8Ar
         : {}),
     };
 
-    session = initRatchetAsInitiator(x3dhResult.sharedSecret, signedPreKey, device.deviceId, {
+    session = await initRatchetAsInitiator(x3dhResult.sharedSecret, signedPreKey, device.deviceId, {
       associatedData: x3dhResult.associatedData,
       remoteIdentityDHKey: pinnedDHKey,
       handshakeEphemeralKey: x3dhResult.ephemeralPublicKey,
@@ -282,7 +286,7 @@ async function createResponderSession(
     oneTimePreKeyPrivate = oneTimePreKey.privateKey;
   }
 
-  const sharedSecret = respondX3DH(
+  const sharedSecret = await respondX3DH(
     identityKeys.dhKeyPair.privateKey,
     signedPreKey.keyPair.privateKey,
     oneTimePreKeyPrivate,
@@ -299,16 +303,44 @@ async function createResponderSession(
   });
 }
 
-async function decryptRatchetConversationMessage(
-  input: DecryptConversationMessageInput,
-  ownDeviceId: number,
-) {
+export type DecryptOutcome =
+  | { ok: true; plaintext: string; sentAt: number | null }
+  | { ok: false; error: unknown };
+
+const isTemporary = (error: unknown) => error instanceof ApiError && !error.permanent;
+
+// Different text is stored under this message's id: saving it would be
+// refused, so decrypting it would change nothing.
+const conflicting = (): DecryptOutcome => ({
+  ok: false,
+  error: new DecryptionError("failed", "Message does not match its record."),
+});
+
+interface DecryptWork {
+  index: number;
+  input: DecryptConversationMessageInput;
+  digest: string;
+  senderDeviceId: number;
+  recipientPayload: RatchetRecipientPayload;
+}
+
+/** What one batch has done so far, all of it saved together at the end. */
+interface DecryptBatch {
+  ownDeviceId: number;
+  trust: Awaited<ReturnType<typeof loadTrustContext>>;
+  states: Map<number, DeviceSessions>;
+  pins: Map<number, TrustedDevice>;
+  consumedOneTimePreKeyIds: Set<number>;
+  cached: Array<{ messageId: number; entry: CachedMessage }>;
+}
+
+/** Checks that need no keys. Throws what the message should show. */
+function prepare(input: DecryptConversationMessageInput, ownDeviceId: number) {
   const { message, currentUserId, contactId } = input;
   const payload = parseStoredMessagePayload(message.content);
   if (!isRatchetMessagePayload(payload)) {
     throw new DecryptionError("not-encrypted", "Message is not an end-to-end encrypted payload.");
   }
-
   if (message.senderId !== currentUserId && message.senderId !== contactId) {
     throw new DecryptionError("failed", "Message sender is not part of this chat.");
   }
@@ -325,134 +357,336 @@ async function decryptRatchetConversationMessage(
   if (!isRatchetRecipientPayload(recipientPayload)) {
     throw new DecryptionError("failed", "Malformed ratchet message.");
   }
+  return { senderDeviceId: payload.senderDeviceId, recipientPayload };
+}
 
-  const senderDeviceId = payload.senderDeviceId;
-  const digest = messageDigest(message);
+/**
+ * Decrypts one message against the batch's state, which it advances only on
+ * success. The caller holds the sender device's session lock.
+ */
+async function decryptInBatch(work: DecryptWork, batch: DecryptBatch) {
+  const { message, currentUserId, contactId } = work.input;
+  const { senderDeviceId, recipientPayload } = work;
 
-  const plaintext = await withSessionLock(senderDeviceId, async () => {
-    const cached = await sessionStore.getCachedMessage(message.id, ownDeviceId, digest);
-    if (cached !== null) {
-      return cached;
-    }
+  // Authenticate the sender against keys this browser stored, before
+  // touching any session or pre-key state.
+  let pin = batch.trust.pins.get(senderDeviceId);
+  if (!pin && message.senderId === contactId && contactId !== currentUserId) {
+    // First message from this contact's device. Our own other devices never
+    // get this: the server could add one to read everything we send.
+    const current = await deviceDirectory.including(contactId, senderDeviceId);
+    await trustStore.trustOnFirstUse(
+      contactId,
+      // All of them: whichever device introduced the passkey must be seen
+      // together with it.
+      current.contact,
+    );
+    batch.trust = await loadTrustContext();
+    pin = batch.trust.pins.get(senderDeviceId);
+  }
+  if (!pin && message.senderId === currentUserId) {
+    // Our own device: accepted only if our passkey approved it.
+    const current = await deviceDirectory.including(contactId, senderDeviceId);
+    await trustStore.trustCertifiedOwnDevices(current.own);
+    batch.trust = await loadTrustContext();
+    pin = batch.trust.pins.get(senderDeviceId);
+  }
+  if (!pin || pin.userId !== message.senderId) {
+    throw new DecryptionError("untrusted-sender", "The sending device is not trusted.");
+  }
+  const pinnedDHKey = decodeBase64(pin.identityDHKey);
 
-    // Authenticate the sender against keys this browser stored, before
-    // touching any session or pre-key state.
-    let pin = (await loadTrustContext()).pins.get(senderDeviceId);
-    if (!pin && message.senderId === contactId && contactId !== currentUserId) {
-      // First message from this contact's device. Our own other devices never
-      // get this: the server could add one to read everything we send.
-      const current = await deviceDirectory.including(contactId, senderDeviceId);
-      await trustStore.trustOnFirstUse(
-        contactId,
-        // All of them: whichever device introduced the passkey must be seen
-        // together with it.
-        current.contact,
+  const envelope = transportToEnvelope(recipientPayload);
+  const state = batch.states.get(senderDeviceId) ?? { sessions: [], usedHandshakes: [] };
+  const boundSessions = state.sessions.filter((session) => isBoundTo(session, pinnedDHKey));
+  const usedHandshakes = [...state.usedHandshakes];
+  let candidates = boundSessions;
+  let consumedOneTimePreKeyId: number | undefined;
+  const handshake = recipientPayload.x3dh;
+
+  if (handshake) {
+    const senderIdentityDHKey = decodeBase64(handshake.senderIdentityDHKey);
+    if (!equal(senderIdentityDHKey, pinnedDHKey)) {
+      throw new DecryptionError(
+        "untrusted-sender",
+        "The sender's identity key does not match the verified key.",
       );
-      pin = (await loadTrustContext()).pins.get(senderDeviceId);
     }
-    if (!pin && message.senderId === currentUserId) {
-      // Our own device: accepted only if our passkey approved it.
-      const current = await deviceDirectory.including(contactId, senderDeviceId);
-      await trustStore.trustCertifiedOwnDevices(current.own);
-      pin = (await loadTrustContext()).pins.get(senderDeviceId);
-    }
-    if (!pin || pin.userId !== message.senderId) {
-      throw new DecryptionError("untrusted-sender", "The sending device is not trusted.");
-    }
-    const pinnedDHKey = decodeBase64(pin.identityDHKey);
 
-    const envelope = transportToEnvelope(recipientPayload);
-    const state = await sessionStore.getDeviceSessions(senderDeviceId);
-    const boundSessions = state.sessions.filter((session) => isBoundTo(session, pinnedDHKey));
-    const usedHandshakes = [...state.usedHandshakes];
-    let candidates = boundSessions;
-    let consumedOneTimePreKeyId: number | undefined;
-    const handshake = recipientPayload.x3dh;
+    const senderEphemeralKey = decodeBase64(handshake.senderEphemeralKey);
+    const ephemeralKey = encodeBase64(senderEphemeralKey);
+    candidates = boundSessions.filter((session) =>
+      equal(session.handshakeEphemeralKey, senderEphemeralKey),
+    );
 
-    if (handshake) {
-      const senderIdentityDHKey = decodeBase64(handshake.senderIdentityDHKey);
-      if (!equal(senderIdentityDHKey, pinnedDHKey)) {
+    if (candidates.length === 0) {
+      // Without this, a handshake that used no one-time key could be
+      // replayed later to bring an old message back as a new one.
+      if (usedHandshakes.some((used) => used.ephemeralKey === ephemeralKey)) {
+        throw new DecryptionError("failed", "Replayed handshake.");
+      }
+      // Spent earlier in this batch, but not deleted until it is saved.
+      if (
+        handshake.usedOneTimePreKeyId !== undefined &&
+        batch.consumedOneTimePreKeyIds.has(handshake.usedOneTimePreKeyId)
+      ) {
         throw new DecryptionError(
-          "untrusted-sender",
-          "The sender's identity key does not match the verified key.",
+          "failed",
+          "The one-time pre-key for this message was already used or is unknown.",
         );
       }
-
-      const senderEphemeralKey = decodeBase64(handshake.senderEphemeralKey);
-      const ephemeralKey = encodeBase64(senderEphemeralKey);
-      candidates = boundSessions.filter((session) =>
-        equal(session.handshakeEphemeralKey, senderEphemeralKey),
-      );
-
-      if (candidates.length === 0) {
-        // Without this, a handshake that used no one-time key could be
-        // replayed later to bring an old message back as a new one.
-        if (usedHandshakes.some((used) => used.ephemeralKey === ephemeralKey)) {
-          throw new DecryptionError("failed", "Replayed handshake.");
-        }
-        candidates = [
-          await createResponderSession(
-            handshake,
-            senderIdentityDHKey,
-            senderEphemeralKey,
-            senderDeviceId,
-          ),
-        ];
-        usedHandshakes.push({
-          ephemeralKey,
-          signedPreKeyId: handshake.usedSignedPreKeyId,
-        });
-        consumedOneTimePreKeyId = handshake.usedOneTimePreKeyId;
-      }
+      candidates = [
+        await createResponderSession(
+          handshake,
+          senderIdentityDHKey,
+          senderEphemeralKey,
+          senderDeviceId,
+        ),
+      ];
+      usedHandshakes.push({
+        ephemeralKey,
+        signedPreKeyId: handshake.usedSignedPreKeyId,
+      });
+      consumedOneTimePreKeyId = handshake.usedOneTimePreKeyId;
     }
+  }
 
-    let decrypted: Awaited<ReturnType<typeof ratchetDecrypt>> | undefined;
-    let usedSession: RatchetSession | undefined;
-    for (const candidate of candidates) {
-      try {
-        decrypted = await ratchetDecrypt(candidate, envelope);
-        usedSession = candidate;
-        break;
-      } catch {
-        // Wrong session, or not authentic. Nothing was saved; try the next.
-      }
-    }
-    if (!decrypted) {
-      throw new DecryptionError("failed", "No session with this device can decrypt the message.");
-    }
-
-    let opened: ReturnType<typeof openEnvelope>;
+  let decrypted: Awaited<ReturnType<typeof ratchetDecrypt>> | undefined;
+  let usedSession: RatchetSession | undefined;
+  for (const candidate of candidates) {
     try {
-      opened = openEnvelope(decrypted.plaintext, message);
+      decrypted = await ratchetDecrypt(candidate, envelope);
+      usedSession = candidate;
+      break;
     } catch {
-      throw new DecryptionError(
-        "failed",
-        "Message is malformed, or was written for a different chat.",
-      );
+      // Wrong session, or not authentic. Nothing changed; try the next.
+    }
+  }
+  if (!decrypted) {
+    throw new DecryptionError("failed", "No session with this device can decrypt the message.");
+  }
+
+  let opened: ReturnType<typeof openEnvelope>;
+  try {
+    opened = openEnvelope(decrypted.plaintext, message);
+  } catch {
+    throw new DecryptionError(
+      "failed",
+      "Message is malformed, or was written for a different chat.",
+    );
+  }
+
+  // Any message on this session proves the other side has it. Sending on it
+  // from now on makes both sides settle on the same session.
+  decrypted.session.pendingPreKey = null;
+  batch.states.set(senderDeviceId, {
+    sessions: [decrypted.session, ...boundSessions.filter((session) => session !== usedSession)],
+    usedHandshakes,
+  });
+  batch.pins.set(senderDeviceId, pin);
+  if (consumedOneTimePreKeyId !== undefined) {
+    batch.consumedOneTimePreKeyIds.add(consumedOneTimePreKeyId);
+  }
+  batch.cached.push({
+    messageId: message.id,
+    entry: { plaintext: opened.body, sentAt: opened.sentAt, digest: work.digest },
+  });
+  return { plaintext: opened.body, sentAt: opened.sentAt };
+}
+
+/**
+ * Text stored for exactly this message, "conflict" if different text is stored
+ * under its id, or undefined if there is none.
+ */
+async function readCache(
+  work: Array<{ input: DecryptConversationMessageInput; digest: string }>,
+  ownDeviceId: number,
+) {
+  const records = await sessionStore.getCachedRecords(
+    work.map(({ input }) => input.message.id),
+    ownDeviceId,
+  );
+  return Promise.all(
+    work.map(async ({ input, digest }): Promise<DecryptOutcome | "conflict" | undefined> => {
+      const record = records.get(input.message.id);
+      if (!record) {
+        return undefined;
+      }
+      const found =
+        record.digest === undefined
+          ? await sessionStore.bindCachedMessage(input.message.id, ownDeviceId, digest)
+          : record.digest === digest
+            ? { plaintext: record.plaintext, sentAt: record.sentAt }
+            : null;
+      return found ? { ok: true, ...found } : "conflict";
+    }),
+  );
+}
+
+/**
+ * Decrypts several messages with one read of trust and sessions per sender
+ * device, and one transaction to save them all. Messages from one device must
+ * be given in the order they were sent.
+ */
+async function decryptBatch(
+  work: DecryptWork[],
+  ownDeviceId: number,
+  stopAtTemporaryFailure: boolean,
+) {
+  const outcomes = new Map<number, DecryptOutcome>();
+  const senders = [...new Set(work.map((item) => item.senderDeviceId))];
+  const saved = await withSessionLocks(senders, async () => {
+    // Another tab may have read some of these while this waited for the lock.
+    const fresh = await readCache(work, ownDeviceId);
+    const todo = work.filter((item, i) => {
+      const found = fresh[i];
+      if (found) outcomes.set(item.index, found === "conflict" ? conflicting() : found);
+      return !found;
+    });
+    if (todo.length === 0) {
+      return true;
     }
 
-    // Any message on this session proves the other side has it. Sending on it
-    // from now on makes both sides settle on the same session.
-    decrypted.session.pendingPreKey = null;
-    await sessionStore.commitDecryption({
-      remoteDeviceId: senderDeviceId,
+    const batch: DecryptBatch = {
       ownDeviceId,
-      messageId: message.id,
-      cached: { plaintext: opened.body, sentAt: opened.sentAt, digest },
-      state: {
-        sessions: [
-          decrypted.session,
-          ...boundSessions.filter((session) => session !== usedSession),
-        ],
-        usedHandshakes,
-      },
-      consumedOneTimePreKeyId,
-    });
-    return { plaintext: opened.body, sentAt: opened.sentAt };
-  });
+      trust: await loadTrustContext(),
+      states: await sessionStore.getManyDeviceSessions([
+        ...new Set(todo.map((item) => item.senderDeviceId)),
+      ]),
+      pins: new Map(),
+      consumedOneTimePreKeyIds: new Set(),
+      cached: [],
+    };
+    const opened = new Map<number, { digest: string; outcome: DecryptOutcome }>();
+    for (const item of todo) {
+      const earlier = opened.get(item.input.message.id);
+      if (earlier?.digest === item.digest) {
+        // The same message twice: its keys are spent, its text is not.
+        outcomes.set(item.index, earlier.outcome);
+        continue;
+      }
+      try {
+        const outcome = { ok: true as const, ...(await decryptInBatch(item, batch)) };
+        outcomes.set(item.index, outcome);
+        opened.set(item.input.message.id, { digest: item.digest, outcome });
+      } catch (error) {
+        outcomes.set(item.index, { ok: false, error });
+        if (stopAtTemporaryFailure && isTemporary(error)) {
+          break;
+        }
+      }
+    }
 
-  refillOneTimePreKeysIfNeeded(ownDeviceId).catch(() => undefined);
-  return plaintext;
+    if (batch.cached.length === 0) {
+      return true;
+    }
+    try {
+      await sessionStore.commitDecryptions({
+        ownDeviceId,
+        states: new Map([...batch.states].filter(([id]) => batch.pins.has(id))),
+        cached: batch.cached,
+        consumedOneTimePreKeyIds: [...batch.consumedOneTimePreKeyIds],
+        pins: [...batch.pins.values()],
+      });
+    } catch {
+      return false;
+    }
+    if (batch.consumedOneTimePreKeyIds.size > 0) {
+      refillOneTimePreKeysIfNeeded(ownDeviceId).catch(() => undefined);
+    }
+    return true;
+  });
+  return { saved, outcomes };
+}
+
+export interface DecryptOptions {
+  /** Leave the rest once one fails for a reason that may pass, as sync must. */
+  stopAtTemporaryFailure?: boolean;
+}
+
+/**
+ * Decrypts messages, oldest first. An outcome is missing only for messages
+ * left after a temporary failure with `stopAtTemporaryFailure`.
+ */
+export async function decryptConversationMessages(
+  inputs: DecryptConversationMessageInput[],
+  { stopAtTemporaryFailure = false }: DecryptOptions = {},
+) {
+  const outcomes: Array<DecryptOutcome | undefined> = Array.from({ length: inputs.length });
+  const inChat: DecryptConversationMessageInput[] = [];
+  const indices: number[] = [];
+  inputs.forEach((input, index) => {
+    const { message, currentUserId, contactId } = input;
+    const isOurs = message.senderId === currentUserId && message.recipientId === contactId;
+    const isTheirs = message.senderId === contactId && message.recipientId === currentUserId;
+    if (isOurs || isTheirs) {
+      inChat.push(input);
+      indices.push(index);
+    } else {
+      outcomes[index] = {
+        ok: false,
+        error: new DecryptionError("failed", "Message is not part of this chat."),
+      };
+    }
+  });
+  if (inChat.length === 0) {
+    return outcomes;
+  }
+
+  const ownDeviceId = await getOwnDeviceId();
+  // Each message's digest is hashed once: it covers the whole payload.
+  const all = inChat.map((input, i) => ({
+    index: indices[i],
+    input,
+    digest: messageDigest(input.message),
+  }));
+  const cached = await readCache(all, ownDeviceId);
+
+  const work: DecryptWork[] = [];
+  all.forEach((item, i) => {
+    const found = cached[i];
+    if (found && found !== "conflict") {
+      outcomes[item.index] = found;
+      return;
+    }
+    // Anything that isn't a well-formed ratchet message is rejected rather
+    // than displayed: the server must not be able to inject plaintext.
+    let prepared: ReturnType<typeof prepare>;
+    try {
+      prepared = prepare(item.input, ownDeviceId);
+    } catch (error) {
+      outcomes[item.index] = { ok: false, error };
+      return;
+    }
+    if (found === "conflict") {
+      outcomes[item.index] = conflicting();
+    } else {
+      work.push({ ...item, ...prepared });
+    }
+  });
+  if (work.length === 0) {
+    return outcomes;
+  }
+
+  const result = await decryptBatch(work, ownDeviceId, stopAtTemporaryFailure);
+  if (result.saved) {
+    for (const [index, outcome] of result.outcomes) outcomes[index] = outcome;
+    return outcomes;
+  }
+
+  // Refused as a whole: a pin changed meanwhile, or a record conflicted.
+  // Nothing was saved, so each message is tried again by itself.
+  for (const item of work) {
+    const alone = await decryptBatch([item], ownDeviceId, stopAtTemporaryFailure);
+    const outcome = alone.saved
+      ? alone.outcomes.get(item.index)
+      : { ok: false as const, error: new DecryptionError("failed", "The change was refused.") };
+    outcomes[item.index] = outcome;
+    if (stopAtTemporaryFailure && outcome && !outcome.ok && isTemporary(outcome.error)) {
+      break;
+    }
+  }
+  return outcomes;
 }
 
 export function generateOneTimePreKeyBatch(count = OPK_BATCH_SIZE) {
@@ -602,26 +836,11 @@ async function rotateSignedPreKeyIfNeeded(
 }
 
 export async function decryptConversationMessage(input: DecryptConversationMessageInput) {
-  const { message, currentUserId, contactId } = input;
-  const isOurs = message.senderId === currentUserId && message.recipientId === contactId;
-  const isTheirs = message.senderId === contactId && message.recipientId === currentUserId;
-  if (!isOurs && !isTheirs) {
-    throw new DecryptionError("failed", "Message is not part of this chat.");
+  const [outcome] = await decryptConversationMessages([input]);
+  if (!outcome?.ok) {
+    throw outcome?.error ?? new DecryptionError("failed", "Could not decrypt message.");
   }
-
-  const ownDeviceId = await getOwnDeviceId();
-  const cached = await sessionStore.getCachedMessage(
-    message.id,
-    ownDeviceId,
-    messageDigest(message),
-  );
-  if (cached !== null) {
-    return cached;
-  }
-
-  // Anything that isn't a well-formed ratchet message is rejected rather
-  // than displayed: the server must not be able to inject plaintext.
-  return decryptRatchetConversationMessage(input, ownDeviceId);
+  return { plaintext: outcome.plaintext, sentAt: outcome.sentAt };
 }
 
 /**
@@ -642,21 +861,24 @@ export async function resolveMessageTargets(contact: { id: number; username: str
   await trustStore.trustOnFirstUse(contact.id, capable);
   await trustStore.trustCertifiedOwnDevices(current.own);
   const trust = await loadTrustContext();
-  const usablePin = (device: PublicDeviceInfo) =>
-    isUsable(trustStateFor(device, trust)) ? trust.pins.get(device.id) : undefined;
+  // Judged once per device: judging can mean checking a passkey signature.
+  const own = current.own.filter((device) => device.id !== trust.ownDeviceId);
+  const judged = [...capable, ...own].map((device) => ({
+    device,
+    state: trustStateFor(device, trust),
+  }));
+  const usablePin = ({ device, state }: (typeof judged)[number]) =>
+    isUsable(state) ? trust.pins.get(device.id) : undefined;
+  const theirs = judged.slice(0, capable.length);
 
   // A replaced key is never skipped quietly: the message would look sent.
-  if (
-    capable.some((device) => trustStateFor(device, trust) === "changed") ||
-    !capable.some(usablePin)
-  ) {
+  if (theirs.some(({ state }) => state === "changed") || !theirs.some(usablePin)) {
     throw new Error(
       `${name}'s security keys changed. Open "Security" at the top of the chat to review them.`,
     );
   }
 
-  const own = current.own.filter((device) => device.id !== trust.ownDeviceId);
-  return [...capable, ...own].map(usablePin).filter((pin) => pin !== undefined);
+  return judged.map(usablePin).filter((pin) => pin !== undefined);
 }
 
 let lastCreatedAt = 0;
@@ -808,21 +1030,20 @@ export async function syncMessages(
       const before = cursor;
       const page = await api().syncMessages(cursor, exceptDevice);
 
-      for (const message of page.messages) {
-        const contactId =
-          message.senderId === currentUserId ? message.recipientId : message.senderId;
-        try {
-          await decryptConversationMessage({
-            message,
-            currentUserId,
-            contactId,
-          });
-        } catch (error) {
-          // A failure to reach the server says nothing about this message,
-          // so don't move past it.
-          if (error instanceof ApiError && !error.permanent) {
-            throw error;
-          }
+      const outcomes = await decryptConversationMessages(
+        page.messages.map((message) => ({
+          message,
+          currentUserId,
+          contactId: message.senderId === currentUserId ? message.recipientId : message.senderId,
+        })),
+        { stopAtTemporaryFailure: true },
+      );
+      for (const [index, message] of page.messages.entries()) {
+        const outcome = outcomes[index];
+        // A failure to reach the server says nothing about this message,
+        // so don't move past it.
+        if (outcome && !outcome.ok && isTemporary(outcome.error)) {
+          throw outcome.error;
         }
         onMessage?.(message);
         if (message.id > start) {

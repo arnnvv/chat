@@ -13,6 +13,7 @@ import {
 import type { RatchetSession } from "@chat/core/double-ratchet";
 import { decodeBase64, encodeBase64 } from "@chat/core/encoding";
 import type { KeyPair } from "@chat/core/primitives";
+import type { TrustedDevice } from "@chat/core/trust-store";
 import type { SendMessageInput } from "@chat/core/types";
 import type { X3DHTransportData } from "@chat/core/wire-format";
 
@@ -427,17 +428,40 @@ export const sessionStore = {
     await waitForTransaction(transaction);
   },
 
+  /** Several devices' sessions, read together. */
+  getManyDeviceSessions: async (remoteDeviceIds: number[]) => {
+    const db = await getCryptoDB();
+    const transaction = db.transaction(RATCHET_SESSION_STORE_NAME, "readonly");
+    const store = transaction.objectStore(RATCHET_SESSION_STORE_NAME);
+    const records = await Promise.all(
+      remoteDeviceIds.map(
+        (id) => waitForRequest(store.get(id)) as Promise<DeviceSessionsRecord | undefined>,
+      ),
+    );
+    return new Map(
+      remoteDeviceIds.map((id, index) => [
+        id,
+        {
+          sessions: records[index]?.sessions.map(deserializeSession) ?? [],
+          usedHandshakes: records[index]?.usedHandshakes ?? [],
+        } satisfies DeviceSessions,
+      ]),
+    );
+  },
+
   /**
-   * Records a decrypted message in one transaction, so a crash can't advance
-   * the ratchet without keeping the text, or keep a spent one-time key.
+   * Records decrypted messages in one transaction, so a crash can't advance a
+   * ratchet without keeping the text, or keep a spent one-time key. Refused
+   * as a whole if a pin it relied on changed meanwhile, or if any message
+   * already has different text.
    */
-  commitDecryption: async (input: {
-    remoteDeviceId: number;
+  commitDecryptions: async (input: {
     ownDeviceId: number;
-    messageId: number;
-    cached: CachedMessage;
-    state: DeviceSessions;
-    consumedOneTimePreKeyId?: number;
+    states: Map<number, DeviceSessions>;
+    cached: Array<{ messageId: number; entry: CachedMessage }>;
+    consumedOneTimePreKeyIds: number[];
+    /** The pins the decryptions were checked against. */
+    pins: TrustedDevice[];
   }) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(
@@ -446,32 +470,95 @@ export const sessionStore = {
         MESSAGE_CACHE_STORE_NAME,
         ONE_TIME_PREKEY_STORE_NAME,
         SIGNED_PREKEY_STORE_NAME,
+        TRUSTED_DEVICE_STORE_NAME,
       ],
       "readwrite",
     );
     const done = waitForTransaction(transaction);
 
-    // Once a signed pre-key is gone its handshakes can't be accepted anyway.
-    const liveSignedPreKeys = new Set(
-      await waitForRequest(transaction.objectStore(SIGNED_PREKEY_STORE_NAME).getAllKeys()),
-    );
-    transaction.objectStore(RATCHET_SESSION_STORE_NAME).put(
-      toDeviceRecord(input.remoteDeviceId, {
-        ...input.state,
-        usedHandshakes: input.state.usedHandshakes.filter((used) =>
-          liveSignedPreKeys.has(used.signedPreKeyId),
+    const trusted = transaction.objectStore(TRUSTED_DEVICE_STORE_NAME);
+    const [liveSignedPreKeys, current] = await Promise.all([
+      waitForRequest(transaction.objectStore(SIGNED_PREKEY_STORE_NAME).getAllKeys()),
+      Promise.all(
+        input.pins.map(
+          (pin) => waitForRequest(trusted.get(pin.deviceId)) as Promise<TrustedDevice | undefined>,
         ),
-      }),
+      ),
+    ]);
+    const unchanged = input.pins.every(
+      (pin, index) =>
+        current[index]?.userId === pin.userId &&
+        current[index]?.identitySigningKey === pin.identitySigningKey &&
+        current[index]?.identityDHKey === pin.identityDHKey,
     );
-    putCachedMessage(transaction, input.ownDeviceId, input.messageId, input.cached, "abort");
-    if (input.consumedOneTimePreKeyId !== undefined) {
-      transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME).delete(input.consumedOneTimePreKeyId);
+    if (!unchanged) {
+      transaction.abort();
+      await done;
+      return;
+    }
+
+    // Once a signed pre-key is gone its handshakes can't be accepted anyway.
+    const live = new Set(liveSignedPreKeys);
+    const sessions = transaction.objectStore(RATCHET_SESSION_STORE_NAME);
+    for (const [remoteDeviceId, state] of input.states) {
+      sessions.put(
+        toDeviceRecord(remoteDeviceId, {
+          ...state,
+          usedHandshakes: state.usedHandshakes.filter((used) => live.has(used.signedPreKeyId)),
+        }),
+      );
+    }
+    for (const { messageId, entry } of input.cached) {
+      putCachedMessage(transaction, input.ownDeviceId, messageId, entry, "abort");
+    }
+    const oneTimeKeys = transaction.objectStore(ONE_TIME_PREKEY_STORE_NAME);
+    for (const id of input.consumedOneTimePreKeyIds) {
+      oneTimeKeys.delete(id);
     }
     await done;
   },
 
+  /**
+   * Stored records for these messages, read without taking a write lock.
+   * A record from before text was bound to its message has no digest yet.
+   */
+  getCachedRecords: async (messageIds: number[], deviceId: number) => {
+    const db = await getCryptoDB();
+    const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readonly");
+    const store = transaction.objectStore(MESSAGE_CACHE_STORE_NAME);
+    const records = await Promise.all(
+      messageIds.map(
+        (messageId) =>
+          waitForRequest(store.get(`${deviceId}:${messageId}`)) as Promise<
+            MessageCacheRecord | undefined
+          >,
+      ),
+    );
+    return new Map(
+      messageIds.flatMap((messageId, index) => {
+        const record = records[index];
+        return record ? [[messageId, { ...record, sentAt: record.sentAt ?? null } as const]] : [];
+      }),
+    );
+  },
+
   /** Text for this message, or null if none is stored for exactly it. */
   getCachedMessage: async (messageId: number, deviceId: number, digest: string) => {
+    const record = (await sessionStore.getCachedRecords([messageId], deviceId)).get(messageId);
+    if (!record) {
+      return null;
+    }
+    if (record.digest === undefined) {
+      return sessionStore.bindCachedMessage(messageId, deviceId, digest);
+    }
+    return record.digest === digest ? { plaintext: record.plaintext, sentAt: record.sentAt } : null;
+  },
+
+  /**
+   * History from before the upgrade: binds it to the message it is shown for
+   * now, so it can't move to another one later. Only these take a write lock.
+   */
+  bindCachedMessage: async (messageId: number, deviceId: number, digest: string) => {
     const db = await getCryptoDB();
     const transaction = db.transaction(MESSAGE_CACHE_STORE_NAME, "readwrite");
     const store = transaction.objectStore(MESSAGE_CACHE_STORE_NAME);
@@ -480,8 +567,6 @@ export const sessionStore = {
       | MessageCacheRecord
       | undefined;
     if (record && record.digest === undefined) {
-      // History from before the upgrade: bind it to the message it is shown
-      // for now, so it can't move to another one later.
       store.put({ ...record, digest });
     }
     await done;

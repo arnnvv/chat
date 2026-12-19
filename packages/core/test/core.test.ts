@@ -39,7 +39,7 @@ describe("ratchet", () => {
       remoteIdentityDHKey: new Uint8Array(32),
       handshakeEphemeralKey: new Uint8Array(32),
     };
-    let a = ratchet.initRatchetAsInitiator(secret, pair.publicKey, 2, binding);
+    let a = await ratchet.initRatchetAsInitiator(secret, pair.publicKey, 2, binding);
     let b = ratchet.initRatchetAsResponder(secret, pair, 1, binding);
     const sent = [];
     for (let i = 0; i < 6; i++) {
@@ -180,12 +180,12 @@ describe("local history", () => {
     const { sessions } = await load();
     const digest = messageDigest(message);
     const commit = (text: string, d: string) =>
-      sessions.commitDecryption({
-        remoteDeviceId: 9,
+      sessions.commitDecryptions({
         ownDeviceId: 1,
-        messageId: 123,
-        cached: { plaintext: text, digest: d, sentAt: null },
-        state,
+        states: new Map([[9, state]]),
+        cached: [{ messageId: 123, entry: { plaintext: text, digest: d, sentAt: null } }],
+        consumedOneTimePreKeyIds: [],
+        pins: [],
       });
     await commit("secret", digest);
     const other = messageDigest({ ...message, senderId: 99 });
@@ -212,5 +212,38 @@ describe("local history", () => {
     const digest = messageDigest(message);
     expect((await sessions.getCachedMessage(5, 1, digest))?.plaintext).toBe("old");
     expect(await sessions.getCachedMessage(5, 1, "other")).toBeNull();
+  });
+
+  it("saves nothing if a pin it relied on changed meanwhile", async () => {
+    const { sessions, trust } = await load();
+    const contact = device(4, 7);
+    await trust.trustStore.trustOnFirstUse(7, [contact]);
+    const pin = (await trust.loadTrustContext()).pins.get(4)!;
+    // Another tab accepts different keys for the device.
+    const replaced = { ...contact, publicKey: encodeBase64(generateX25519KeyPair().publicKey) };
+    await trust.trustStore.acceptWithoutVerifying(7, [replaced]);
+    const commit = sessions.commitDecryptions({
+      ownDeviceId: 1,
+      states: new Map([[4, state]]),
+      cached: [{ messageId: 9, entry: { plaintext: "x", digest: "d", sentAt: null } }],
+      consumedOneTimePreKeyIds: [],
+      pins: [pin],
+    });
+    await expect(commit).rejects.toThrow();
+    expect(await sessions.getCachedMessage(9, 1, "d")).toBeNull();
+  });
+});
+
+describe("x25519", () => {
+  it("gives the RFC 7748 answer and refuses a low-order key", async () => {
+    const { x25519DH } = await import("@chat/core/primitives");
+    const hex = (h: string) => Uint8Array.from(h.match(/../g)!, (b) => parseInt(b, 16));
+    expect(
+      await x25519DH(
+        hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"),
+        hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"),
+      ),
+    ).toEqual(hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"));
+    await expect(x25519DH(new Uint8Array(32).fill(1), new Uint8Array(32))).rejects.toThrow();
   });
 });

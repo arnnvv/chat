@@ -79,7 +79,7 @@ export function verifySignedPreKey(
   );
 }
 
-export function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle) {
+export async function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle) {
   assertLength(remoteBundle.identityKey, ED25519_PUBLIC_KEY_LENGTH, "Remote identity key");
   assertLength(remoteBundle.signedPreKeySig, ED25519_SIGNATURE_LENGTH, "Signed pre-key signature");
   if (remoteBundle.oneTimePreKey) {
@@ -99,15 +99,14 @@ export function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle) {
   }
 
   const ephemeralKeyPair = generateX25519KeyPair();
-  const dhParts = [
+  const dhParts = await Promise.all([
     x25519DH(ownIdentityDH.privateKey, remoteBundle.signedPreKey),
     x25519DH(ephemeralKeyPair.privateKey, remoteBundle.identityDHKey),
     x25519DH(ephemeralKeyPair.privateKey, remoteBundle.signedPreKey),
-  ];
-
-  if (remoteBundle.oneTimePreKey) {
-    dhParts.push(x25519DH(ephemeralKeyPair.privateKey, remoteBundle.oneTimePreKey));
-  }
+    ...(remoteBundle.oneTimePreKey
+      ? [x25519DH(ephemeralKeyPair.privateKey, remoteBundle.oneTimePreKey)]
+      : []),
+  ]);
 
   // Both halves go into the KDF, so an attacker has to break X25519 and ML-KEM.
   const kem = kemEncapsulate(remoteBundle.kemPreKey);
@@ -123,7 +122,7 @@ export function initiateX3DH(ownIdentityDH: KeyPair, remoteBundle: KeyBundle) {
   };
 }
 
-export function respondX3DH(
+export async function respondX3DH(
   ownIdentityDHPrivate: Uint8Array,
   ownSignedPreKeyPrivate: Uint8Array,
   ownOneTimePreKeyPrivate: Uint8Array | null,
@@ -136,15 +135,12 @@ export function respondX3DH(
   assertLength(remoteIdentityDHPublic, X25519_KEY_LENGTH, "Sender identity");
   assertLength(remoteEphemeralPublic, X25519_KEY_LENGTH, "Sender ephemeral");
 
-  const dhParts = [
+  const dhParts = await Promise.all([
     x25519DH(ownSignedPreKeyPrivate, remoteIdentityDHPublic),
     x25519DH(ownIdentityDHPrivate, remoteEphemeralPublic),
     x25519DH(ownSignedPreKeyPrivate, remoteEphemeralPublic),
-  ];
-
-  if (ownOneTimePreKeyPrivate) {
-    dhParts.push(x25519DH(ownOneTimePreKeyPrivate, remoteEphemeralPublic));
-  }
+    ...(ownOneTimePreKeyPrivate ? [x25519DH(ownOneTimePreKeyPrivate, remoteEphemeralPublic)] : []),
+  ]);
 
   dhParts.push(kemDecapsulate(kemCiphertext, ownKemPrivate));
 
