@@ -1,10 +1,10 @@
 import { sessionStore } from "@chat/core/session-store";
 import type { SafeUser } from "@chat/core/types";
 import { useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 
 import { type ActionResult, signOutAction, uploadFile } from "@/actions";
 import { showResult } from "@/components/ActionForm";
-import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +15,7 @@ import { LogOut, Upload } from "@/components/ui/icons";
 
 const unexpected: ActionResult = { success: false, message: "An unexpected error occurred" };
 
-export function UserProfileDropdown(props: { user: SafeUser }) {
+export function UserProfileDropdown(props: { user: SafeUser; children: JSX.Element }) {
   const navigate = useNavigate();
   let fileInput!: HTMLInputElement;
 
@@ -47,13 +47,8 @@ export function UserProfileDropdown(props: { user: SafeUser }) {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          as={Avatar}
-          class="h-8 w-8 cursor-pointer text-sm"
-          src={props.user.picture || "/default-avatar.png"}
-          alt={`${props.user.username || "User"}'s avatar`}
-        >
-          {props.user.username ? props.user.username.charAt(0).toUpperCase() : "U"}
+        <DropdownMenuTrigger class="w-full cursor-pointer rounded-md text-left hover:bg-muted">
+          {props.children}
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem onSelect={() => fileInput.click()}>

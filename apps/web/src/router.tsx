@@ -7,7 +7,6 @@ import { getNewPassword } from "@/actions";
 import { clearUnseen } from "@/chat";
 import { LoginFormSkeleton } from "@/components/auth/LoginFormSkeleton";
 import { SignupFormSkeleton } from "@/components/auth/SignupFormSkeleton";
-import { Navbar } from "@/components/Navbar";
 import { RecentChatsPage } from "@/components/RecentChats";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -67,7 +66,6 @@ function App(props: { children?: JSX.Element }) {
 
   return (
     <>
-      <Navbar />
       <Errored
         fallback={(error, reset) => (
           <div class="flex min-h-dvh flex-col items-center justify-center gap-4 p-4 text-center">

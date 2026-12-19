@@ -65,13 +65,12 @@ function ChatMessage(props: {
                   "ml-0.5 inline-flex",
                   props.row.message ? "text-highlight" : "text-muted-foreground",
                 ]}
-                role="img"
-                aria-label={props.row.message ? "Sent" : "Pending"}
                 title={props.row.message ? "Sent" : "Pending"}
               >
-                <Check class="h-3.5 w-3.5" />
+                <span class="sr-only">{props.row.message ? "Sent" : "Pending"}</span>
+                <Check class="h-3.5 w-3.5" aria-hidden="true" />
                 <Show when={props.row.message}>
-                  <Check class="-ml-2 h-3.5 w-3.5" />
+                  <Check class="-ml-2 h-3.5 w-3.5" aria-hidden="true" />
                 </Show>
               </span>
             </Show>
