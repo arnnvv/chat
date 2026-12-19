@@ -177,72 +177,67 @@ function pruneExpiredSkippedKeys(session: RatchetSession) {
   }
 }
 
+/** Stores the keys of messages not yet received. Changes `session`, a copy. */
 function skipMessageKeys(session: RatchetSession, targetMessageNumber: number) {
   if (!session.receivingChainKey) {
     if (targetMessageNumber !== 0) {
       throw new Error("Receiving chain is not initialized.");
     }
-    return session;
+    return;
   }
 
   if (targetMessageNumber - session.recvMessageNumber > MAX_SKIP) {
     throw new Error("Too many skipped messages.");
   }
 
-  const nextSession = cloneSession(session);
-  while (nextSession.recvMessageNumber < targetMessageNumber) {
-    if (!nextSession.receivingChainKey || !nextSession.remoteDHPublicKey) {
+  while (session.recvMessageNumber < targetMessageNumber) {
+    if (!session.receivingChainKey || !session.remoteDHPublicKey) {
       throw new Error("Receiving chain is not initialized.");
     }
 
-    const { nextChainKey, messageKey } = advanceChainKey(nextSession.receivingChainKey);
-    nextSession.skippedKeys.set(
-      buildLookupKey(nextSession.remoteDHPublicKey, nextSession.recvMessageNumber),
-      {
-        messageKey,
-        timestamp: Date.now(),
-      },
-    );
-    nextSession.receivingChainKey = nextChainKey;
-    nextSession.recvMessageNumber += 1;
+    const { nextChainKey, messageKey } = advanceChainKey(session.receivingChainKey);
+    session.skippedKeys.set(buildLookupKey(session.remoteDHPublicKey, session.recvMessageNumber), {
+      messageKey,
+      timestamp: Date.now(),
+    });
+    session.receivingChainKey = nextChainKey;
+    session.recvMessageNumber += 1;
   }
 
-  enforceSkippedKeyLimit(nextSession);
-  return nextSession;
+  enforceSkippedKeyLimit(session);
 }
 
-function performDHRatchet(session: RatchetSession, remoteDHPublicKey: Uint8Array) {
-  const nextSession = cloneSession(session);
-
-  const receivingDhOutput = x25519DH(nextSession.dhKeyPair.privateKey, remoteDHPublicKey);
-  const receivingStep = deriveRootAndChainKey(nextSession.rootKey, receivingDhOutput);
-
-  nextSession.rootKey = receivingStep.rootKey;
-  nextSession.receivingChainKey = receivingStep.chainKey;
-  nextSession.remoteDHPublicKey = new Uint8Array(remoteDHPublicKey);
-  nextSession.recvMessageNumber = 0;
-  nextSession.previousSendingChainLength = nextSession.sendMessageNumber;
-
+/** Changes `session`, a copy. */
+async function performDHRatchet(session: RatchetSession, remoteDHPublicKey: Uint8Array) {
   const nextDhKeyPair = generateX25519KeyPair();
-  const sendingDhOutput = x25519DH(nextDhKeyPair.privateKey, nextSession.remoteDHPublicKey);
-  const sendingStep = deriveRootAndChainKey(nextSession.rootKey, sendingDhOutput);
+  const [receivingDhOutput, sendingDhOutput] = await Promise.all([
+    x25519DH(session.dhKeyPair.privateKey, remoteDHPublicKey),
+    x25519DH(nextDhKeyPair.privateKey, remoteDHPublicKey),
+  ]);
+  const receivingStep = deriveRootAndChainKey(session.rootKey, receivingDhOutput);
 
-  nextSession.rootKey = sendingStep.rootKey;
-  nextSession.sendingChainKey = sendingStep.chainKey;
-  nextSession.sendMessageNumber = 0;
-  nextSession.dhKeyPair = nextDhKeyPair;
+  session.rootKey = receivingStep.rootKey;
+  session.receivingChainKey = receivingStep.chainKey;
+  session.remoteDHPublicKey = new Uint8Array(remoteDHPublicKey);
+  session.recvMessageNumber = 0;
+  session.previousSendingChainLength = session.sendMessageNumber;
 
-  return nextSession;
+  const sendingStep = deriveRootAndChainKey(session.rootKey, sendingDhOutput);
+
+  session.rootKey = sendingStep.rootKey;
+  session.sendingChainKey = sendingStep.chainKey;
+  session.sendMessageNumber = 0;
+  session.dhKeyPair = nextDhKeyPair;
 }
 
-export function initRatchetAsInitiator(
+export async function initRatchetAsInitiator(
   sharedSecret: Uint8Array,
   remotePublicKey: Uint8Array,
   remoteDeviceId: number,
   binding: SessionBinding,
-): RatchetSession {
+): Promise<RatchetSession> {
   const dhKeyPair = generateX25519KeyPair();
-  const dhOutput = x25519DH(dhKeyPair.privateKey, remotePublicKey);
+  const dhOutput = await x25519DH(dhKeyPair.privateKey, remotePublicKey);
   const { rootKey, chainKey } = deriveRootAndChainKey(sharedSecret, dhOutput);
 
   return {
@@ -298,7 +293,10 @@ export async function ratchetEncrypt(session: RatchetSession, plaintext: Uint8Ar
 
     nextSession.previousSendingChainLength = nextSession.sendMessageNumber;
     nextSession.dhKeyPair = generateX25519KeyPair();
-    const dhOutput = x25519DH(nextSession.dhKeyPair.privateKey, nextSession.remoteDHPublicKey);
+    const dhOutput = await x25519DH(
+      nextSession.dhKeyPair.privateKey,
+      nextSession.remoteDHPublicKey,
+    );
     const { rootKey, chainKey } = deriveRootAndChainKey(nextSession.rootKey, dhOutput);
     nextSession.rootKey = rootKey;
     nextSession.sendingChainKey = chainKey;
@@ -335,7 +333,8 @@ export async function ratchetDecrypt(session: RatchetSession, envelope: Encrypte
     throw new Error("Malformed message nonce.");
   }
 
-  let nextSession = cloneSession(session);
+  // The one copy this works on: a failure anywhere leaves `session` as it was.
+  const nextSession = cloneSession(session);
   pruneExpiredSkippedKeys(nextSession);
 
   const lookupKey = buildLookupKey(envelope.header.dhPublicKey, envelope.header.messageNumber);
@@ -364,15 +363,15 @@ export async function ratchetDecrypt(session: RatchetSession, envelope: Encrypte
     !equal(nextSession.remoteDHPublicKey, envelope.header.dhPublicKey);
 
   if (needsDHRatchet) {
-    nextSession = skipMessageKeys(nextSession, envelope.header.prevChainLength);
-    nextSession = performDHRatchet(nextSession, envelope.header.dhPublicKey);
+    skipMessageKeys(nextSession, envelope.header.prevChainLength);
+    await performDHRatchet(nextSession, envelope.header.dhPublicKey);
   }
 
   if (!needsDHRatchet && envelope.header.messageNumber < nextSession.recvMessageNumber) {
     throw new Error("Duplicate or replayed message.");
   }
 
-  nextSession = skipMessageKeys(nextSession, envelope.header.messageNumber);
+  skipMessageKeys(nextSession, envelope.header.messageNumber);
 
   if (!nextSession.receivingChainKey) {
     throw new Error("Receiving chain is not initialized.");

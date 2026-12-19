@@ -35,8 +35,8 @@ export function createServices(): Services {
     async sendMail(to, subject, text) {
       await mail.sendMail({ from: env("EMAIL"), to, subject, text });
     },
-    async publish(channel, event, data) {
-      await pusher.trigger(channel, event, data);
+    async publish(channels, event, data) {
+      await pusher.trigger(channels, event, data);
     },
     authorizeChannel: (socketId, channel) => pusher.authorizeChannel(socketId, channel),
     async uploadImage(file) {

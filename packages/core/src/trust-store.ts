@@ -270,9 +270,13 @@ export const trustStore = {
 
       const usedIds = new Set(pins.map((pin) => pin.deviceId));
       for (const device of theirs) {
+        // Checked first: a device already pinned needs no signature check.
+        if (usedIds.has(device.id)) {
+          continue;
+        }
         const signed = passkey !== undefined && certifyingPasskey(device) === passkey.publicKey;
         const allowed = passkey ? signed || (firstUse && device.id === introducerId) : firstUse;
-        if (usedIds.has(device.id) || !allowed) {
+        if (!allowed) {
           continue;
         }
         const pin = toPin(device, passkey?.verifiedAt ?? null);
@@ -372,7 +376,7 @@ export function isUsable(state: DeviceTrustState) {
   return state === "verified" || state === "trusted";
 }
 
-export function trustStateFor(device: PublicDeviceInfo, context: TrustContext) {
+export function trustStateFor(device: PublicDeviceInfo, context: TrustContext): DeviceTrustState {
   const keys = deviceKeys(device);
   if (!keys) {
     return "unsupported";

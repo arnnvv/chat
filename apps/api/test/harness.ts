@@ -16,6 +16,8 @@ export async function createServer() {
     "0001_vite_hono",
     "0001_vite_hono",
     "0002_friend_preview_index",
+    "0003_device_sync_from",
+    "0003_device_sync_from",
   ]) {
     const url = new URL(`../migrations/${file}.sql`, import.meta.url);
     await pg.exec(readFileSync(url, "utf8"));
@@ -38,7 +40,9 @@ export async function createServer() {
       github: { clientId: "h", clientSecret: "s" },
     },
     sendMail: async (to, _subject, text) => void mails.push({ to, text }),
-    publish: async (channel, event, data) => void events.push({ channel, event, data }),
+    publish: async (channels, event, data) => {
+      for (const channel of channels) events.push({ channel, event, data });
+    },
     authorizeChannel: (_socket, channel) => ({ auth: channel }),
     uploadImage: async () => "https://x.ufs.sh/f/1",
     isPasswordBreached: async (password) => password === "password123",

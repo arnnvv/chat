@@ -487,3 +487,79 @@ it("does not download what this device sent when it starts again", async () => {
   const { data } = await a.get(`/messages/sync?after=0&except=${A.deviceId + 1000}`);
   expect(data.messages).toHaveLength(100);
 }, 60_000);
+
+it("refuses a one-time key used twice, even within one batch", async () => {
+  const [a, b, c] = [await s.member("alice"), await s.member("bob"), await s.member("carol")];
+  await s.befriend(a, b);
+  await s.befriend(c, b);
+  const [A, B, C] = [await client(a), await client(b), await client(c)];
+  const { rows } = await s.pg.query<any>(
+    "SELECT * FROM chat_device_one_time_prekeys WHERE device_id = $1 ORDER BY id LIMIT 1",
+    [B.deviceId],
+  );
+  await A.send(b, "from alice");
+  // A server that hands the same one-time key out again.
+  const [key] = rows;
+  await s.pg.query(
+    "INSERT INTO chat_device_one_time_prekeys (id, device_id, key_id, public_key) VALUES ($1,$2,$3,$4)",
+    [key.id, key.device_id, key.key_id, key.public_key],
+  );
+  await C.send(b, "from carol");
+  // Both handshakes arrive in the same page.
+  await B.sync();
+  expect(await B.read(a)).toEqual(["from alice"]);
+  expect(await B.read(c)).toEqual(["!failed"]);
+});
+
+it("starts a new device's history where it was registered", async () => {
+  const { b, A, B } = await pair();
+  await A.send(b, "before");
+  const syncFrom = async (deviceId: number) =>
+    (
+      await s.pg.query<{ sync_from: number }>("SELECT sync_from FROM chat_devices WHERE id = $1", [
+        deviceId,
+      ])
+    ).rows[0].sync_from;
+  const [{ last }] = (
+    await s.pg.query<{ last: number }>("SELECT max(id) AS last FROM chat_messages")
+  ).rows;
+  expect(await syncFrom(B.deviceId)).toBe(0);
+
+  // The same keys registering again, as a retried setup would, keep their start.
+  const { encodeBase64 } = await import("@chat/core/encoding");
+  const P = await import("@chat/core/primitives");
+  const identity = (await B.sessionStore.getIdentityKeys())!;
+  const pair2 = P.generateX25519KeyPair();
+  const kem = P.generateKemKeyPair();
+  const again = await b.post("/devices", {
+    devicePublicKey: encodeBase64(identity.dhKeyPair.publicKey),
+    identitySigningPublicKey: encodeBase64(identity.signingKeyPair.publicKey),
+    deviceName: "again",
+    signedPreKey: {
+      keyId: B.engine.generateKeyId(),
+      publicKey: encodeBase64(pair2.publicKey),
+      kemPublicKey: encodeBase64(kem.publicKey),
+      signature: encodeBase64(
+        B.engine.signSignedPreKey(
+          identity.signingKeyPair.privateKey,
+          identity.dhKeyPair.publicKey,
+          pair2.publicKey,
+          kem.publicKey,
+        ),
+      ),
+    },
+    oneTimePreKeys: [{ keyId: 1, publicKey: encodeBase64(P.generateX25519KeyPair().publicKey) }],
+  });
+  expect(again.data).toEqual({ deviceId: B.deviceId, syncFrom: 0 });
+
+  // A new device starts after everything already sent: none of it can be
+  // for it. What comes next is still fetched.
+  const second = await client(b);
+  expect(await syncFrom(second.deviceId)).toBe(last);
+  await second.cryptoStore.saveSyncCursor(last);
+  await A.send(b, "after");
+  const seen: number[] = [];
+  await second.syncFully({ overlap: false, onMessage: ({ id }) => seen.push(id) });
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toBeGreaterThan(last);
+});

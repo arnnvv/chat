@@ -32,8 +32,59 @@ export function generateX25519KeyPair() {
   return { privateKey, publicKey };
 }
 
-export function x25519DH(privateKey: Uint8Array, publicKey: Uint8Array) {
-  return x25519.getSharedSecret(privateKey, publicKey);
+// PKCS#8 wrapping of a raw X25519 private key (RFC 8410).
+const X25519_PKCS8_PREFIX = Uint8Array.from([
+  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20,
+]);
+const fromHex = (hex: string) =>
+  Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16));
+
+async function webCryptoDH(privateKey: Uint8Array, publicKey: Uint8Array) {
+  const subtle = getSubtle();
+  const [ownKey, remoteKey] = await Promise.all([
+    subtle.importKey(
+      "pkcs8",
+      toArrayBuffer(concat(X25519_PKCS8_PREFIX, privateKey)),
+      { name: "X25519" },
+      false,
+      ["deriveBits"],
+    ),
+    subtle.importKey("raw", toArrayBuffer(publicKey), { name: "X25519" }, false, []),
+  ]);
+  return new Uint8Array(
+    await subtle.deriveBits({ name: "X25519", public: remoteKey }, ownKey, 256),
+  );
+}
+
+/**
+ * Whether this browser's native X25519 gives exactly the RFC 7748 answer. Asked
+ * once; where it is missing or wrong, the JavaScript implementation is used.
+ */
+let nativeX25519: Promise<boolean> | undefined;
+function hasNativeX25519() {
+  nativeX25519 ??= webCryptoDH(
+    fromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"),
+    fromHex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"),
+  ).then(
+    (shared) =>
+      equal(shared, fromHex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")),
+    () => false,
+  );
+  return nativeX25519;
+}
+
+/**
+ * Native where available: about ten times faster, and constant-time. Both
+ * paths give identical output and both refuse a low-order public key, so the
+ * choice can't change what is accepted. A refusal is never retried in JS.
+ */
+export async function x25519DH(privateKey: Uint8Array, publicKey: Uint8Array) {
+  if (privateKey.length !== 32 || publicKey.length !== 32) {
+    throw new Error("X25519 keys must be 32 bytes.");
+  }
+  return (await hasNativeX25519())
+    ? webCryptoDH(privateKey, publicKey)
+    : x25519.getSharedSecret(privateKey, publicKey);
 }
 
 /** ML-KEM-768, the post-quantum half of the handshake. */
