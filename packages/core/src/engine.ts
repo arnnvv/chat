@@ -523,6 +523,24 @@ async function readCache(
   );
 }
 
+/** Resolves only text already bound to these exact messages on this device. */
+export async function readCachedConversationMessages(inputs: DecryptConversationMessageInput[]) {
+  if (!inputs.length) return [];
+  const ownDeviceId = await getOwnDeviceId();
+  const records = await sessionStore.getCachedRecords(
+    inputs.map(({ message }) => message.id),
+    ownDeviceId,
+  );
+  return inputs.map(({ message, currentUserId, contactId }) => {
+    const isOurs = message.senderId === currentUserId && message.recipientId === contactId;
+    const isTheirs = message.senderId === contactId && message.recipientId === currentUserId;
+    if (!isOurs && !isTheirs) return undefined;
+    const record = records.get(message.id);
+    if (!record?.digest || record.digest !== messageDigest(message)) return undefined;
+    return { ok: true as const, plaintext: record.plaintext, sentAt: record.sentAt };
+  });
+}
+
 /**
  * Decrypts several messages with one read of trust and sessions per sender
  * device, and one transaction to save them all. Messages from one device must
@@ -1004,7 +1022,7 @@ export interface SyncOptions {
   after?: number;
   /** Whether to look again a little further back, for ids that came late. */
   overlap?: boolean;
-  onMessage?: (message: Message) => void;
+  onMessage?: (message: Message, outcome: DecryptOutcome | undefined) => void;
 }
 
 /**
@@ -1045,7 +1063,7 @@ export async function syncMessages(
         if (outcome && !outcome.ok && isTemporary(outcome.error)) {
           throw outcome.error;
         }
-        onMessage?.(message);
+        onMessage?.(message, outcome);
         if (message.id > start) {
           fresh.push(message);
         }

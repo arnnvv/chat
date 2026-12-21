@@ -2,7 +2,6 @@ import { cryptoStore } from "@chat/core/crypto-store";
 import { encodeBase64 } from "@chat/core/encoding";
 import {
   configureTransport,
-  decryptConversationMessage,
   deviceDirectory,
   flushOutbox,
   maintainDeviceKeys,
@@ -19,11 +18,11 @@ import {
 } from "@chat/core/types";
 import { isRatchetMessagePayload, parseStoredMessagePayload } from "@chat/core/wire-format";
 import type { JSX } from "@solidjs/web";
-import Pusher from "pusher-js";
 import { createComponent, createStore, reconcile } from "solid-js";
 import { toast } from "solid-sonner";
 
 import { API_ORIGIN, api, transport } from "@/api";
+import { createChatMemory } from "@/chat-memory";
 import { CustomToast } from "@/components/CustomToast";
 
 export interface PendingMessage {
@@ -39,8 +38,9 @@ export interface ChatState {
   revision: number;
   /** Changes when messages that couldn't be read are worth another try. */
   retries: number;
-  /** Whether friends and requests have been fetched. */
-  loaded: boolean;
+  /** Friends and requests become available independently. */
+  friendsLoaded: boolean;
+  requestsLoaded: boolean;
   friends: Friend[];
   requests: FriendRequestInfo[];
   /** Messages that arrived in chats that weren't open, per contact. */
@@ -53,7 +53,8 @@ const initial = (): ChatState => ({
   pending: [],
   revision: 0,
   retries: 0,
-  loaded: false,
+  friendsLoaded: false,
+  requestsLoaded: false,
   friends: [],
   requests: [],
   unseen: {},
@@ -67,6 +68,7 @@ export { state as chat };
 
 let userId = 0;
 let ready = false;
+export let chatMemory = createChatMemory();
 /** Announced over realtime, but not yet fetched. */
 const announced = new Set<number>();
 /** Sent by this tab, so their echoes say nothing new. */
@@ -127,7 +129,9 @@ function showToast(href: string, name: string, text: string, image: string | nul
 }
 
 async function announce(message: Message) {
+  const memory = chatMemory;
   const ownDeviceId = Number(await cryptoStore.getDeviceId());
+  if (memory !== chatMemory) return;
   const payload = parseStoredMessagePayload(message.content);
   if (
     message.senderId === userId &&
@@ -141,14 +145,9 @@ async function announce(message: Message) {
   if (!contact || isOpen(contactId)) {
     return;
   }
-  const text = await decryptConversationMessage({
-    message,
-    currentUserId: userId,
-    contactId,
-  }).then(
-    ({ plaintext }) => plaintext,
-    () => "You received an encrypted message.",
-  );
+  const [outcome] = await memory.resolve([message], userId, contactId).catch(() => []);
+  if (memory !== chatMemory) return;
+  const text = outcome?.ok ? outcome.plaintext : "You received an encrypted message.";
   showToast(
     `/dashboard/chat/${chatIdFor(userId, contactId)}`,
     contact.username,
@@ -193,17 +192,23 @@ function coalesce(task: () => Promise<void>) {
 }
 
 export const refreshFriends = coalesce(async () => {
-  try {
-    const [friends, requests] = await Promise.all([api.friends(), api.friendRequests()]);
-    setState((draft) => {
-      // Keeps the rows of people who are still there.
-      reconcile(friends, "id")(draft.friends);
-      reconcile(requests, "id")(draft.requests);
-      draft.loaded = true;
-    });
-  } catch {
-    // Kept as it was; the next sync tries again.
-  }
+  const memory = chatMemory;
+  await Promise.allSettled([
+    api.friends().then((friends) => {
+      if (memory !== chatMemory) return;
+      setState((draft) => {
+        reconcile(friends, "id")(draft.friends);
+        draft.friendsLoaded = true;
+      });
+    }),
+    api.friendRequests().then((requests) => {
+      if (memory !== chatMemory) return;
+      setState((draft) => {
+        reconcile(requests, "id")(draft.requests);
+        draft.requestsLoaded = true;
+      });
+    }),
+  ]);
 });
 
 /** Try again what couldn't be read: who is trusted may have changed. */
@@ -233,13 +238,18 @@ function deliver(messages: Message[], sent?: OutboxRecord) {
 }
 
 async function flush() {
+  const memory = chatMemory;
   const { rejected } = await flushOutbox(
-    (clientMessageId) => sentHere.add(clientMessageId),
+    (clientMessageId) => {
+      if (memory === chatMemory) sentHere.add(clientMessageId);
+    },
     ({ message, record }) => {
+      if (memory !== chatMemory) return;
       deliver([message], record);
       removePending(record.id);
     },
   );
+  if (memory !== chatMemory) return;
   for (const { record, reason } of rejected) {
     removePending(record.id);
     const to = record.input.receiverId;
@@ -254,11 +264,13 @@ async function flush() {
 
 /** Sends what is waiting. Receiving is left to `sync`. */
 export const sendWaiting = coalesce(async () => {
+  if (!ready) return;
+  const memory = chatMemory;
   try {
     await flush();
   } catch (error) {
     console.error("Outbox:", error);
-    deliver([]);
+    if (memory === chatMemory) deliver([]);
   }
 });
 
@@ -266,23 +278,28 @@ export const sync = coalesce(async () => {
   if (!ready) {
     return;
   }
+  const memory = chatMemory;
+  const account = userId;
   const overlap = lookBack;
   lookBack = false;
   const received: Message[] = [];
   const arrived: Message[] = [];
   const expected = [...announced];
   try {
-    await flush();
-    const result = await syncMessages(userId, {
+    void sendWaiting();
+    const result = await syncMessages(account, {
       after: cursor,
       overlap,
-      onMessage: (message) => {
+      onMessage: (message, outcome) => {
+        if (memory !== chatMemory) return;
+        memory.save(message, outcome);
         received.push(message);
         if (announced.delete(message.id)) {
           arrived.push(message);
         }
       },
     });
+    if (memory !== chatMemory) return;
     cursor = result.cursor;
     if (expected.some((id) => announced.has(id)) && !overlap) {
       // Its id came before ones already seen.
@@ -292,12 +309,13 @@ export const sync = coalesce(async () => {
       for (const id of expected) announced.delete(id);
     }
   } catch (error) {
+    if (memory !== chatMemory) return;
     lookBack ||= overlap;
     if (!(error instanceof ApiError)) {
       console.error("Sync:", error);
     }
   }
-  const hasStranger = deliver(received);
+  const hasStranger = received.length > 0 && deliver(received);
   // Only now: until a sync has ended, nothing else may decrypt. Also after a
   // failure, to show what is stored on this device.
   setState((draft) => {
@@ -306,10 +324,12 @@ export const sync = coalesce(async () => {
   if (hasStranger) {
     await refreshFriends();
   }
+  if (memory !== chatMemory) return;
   if (overlap) {
     retryUnreadable();
   }
   for (const message of arrived) {
+    if (memory !== chatMemory) return;
     await announce(message);
   }
 });
@@ -364,8 +384,7 @@ export async function checkDevice(user: Pick<SafeUser, "id">) {
     return "ready";
   }
   await cryptoStore.saveOwner(user.id);
-  // Best effort, for the same reason.
-  await maintainDeviceKeys(Number(deviceId)).catch((error) =>
+  void maintainDeviceKeys(Number(deviceId)).catch((error) =>
     console.error("Key maintenance:", error),
   );
   return "ready";
@@ -376,6 +395,7 @@ configureTransport(transport);
 /** Connects this tab. Returns a function that disconnects it. */
 export function startChat(id: number) {
   userId = id;
+  chatMemory = createChatMemory();
   ready = false;
   announced.clear();
   sentHere.clear();
@@ -384,72 +404,17 @@ export function startChat(id: number) {
   deviceDirectory.forget();
   setState(initial);
 
-  const pusher = new Pusher(import.meta.env.VITE_PUSHER_KEY, {
-    cluster: import.meta.env.VITE_PUSHER_CLUSTER,
-    enabledTransports: ["ws", "wss"],
-    channelAuthorization: {
-      transport: "ajax",
-      endpoint: `${API_ORIGIN}/pusher/auth`,
-      customHandler: async ({ socketId, channelName }, callback) => {
-        try {
-          const response = await fetch(`${API_ORIGIN}/pusher/auth`, {
-            method: "POST",
-            credentials: "include",
-            body: new URLSearchParams({
-              socket_id: socketId,
-              channel_name: channelName,
-            }),
-          });
-          if (!response.ok) {
-            throw new Error(`Realtime sign-in failed (${response.status}).`);
-          }
-          callback(null, await response.json());
-        } catch (error) {
-          callback(error as Error, null);
-        }
-      },
-    },
-  });
-  const channel = pusher.subscribe(`private-user__${id}`);
-  // Also fires after a reconnect, which is when messages may have been missed.
-  channel.bind("pusher:subscription_succeeded", () => {
-    deviceDirectory.forget();
-    catchUp();
-    void refreshFriends();
-  });
-  channel.bind("message", (event: { id: number; clientMessageId?: string }) => {
-    if (event.clientMessageId !== undefined && sentHere.delete(event.clientMessageId)) {
-      return;
-    }
-    announced.add(event.id);
-    void sync();
-  });
-  channel.bind("devices", () => {
-    deviceDirectory.forget();
-    retryUnreadable();
-  });
-  channel.bind(
-    "incoming_friend_request",
-    (request: { senderName: string; senderImage: string | null }) => {
-      if (window.location.pathname !== "/dashboard/requests") {
-        showToast(
-          "/dashboard/requests",
-          request.senderName,
-          "Sent you a friend request",
-          request.senderImage,
-        );
-      }
-      void refreshFriends();
-    },
-  );
-  channel.bind("new_friend", refreshFriends);
-
+  let disconnect: (() => void) | undefined;
+  const memory = chatMemory;
+  let isConnected = () => false;
+  let stopped = false;
+  void refreshFriends();
   // While realtime is connected it says when there is something to fetch.
   const wake = () => {
     if (document.visibilityState !== "visible") {
       return;
     }
-    if (pusher.connection.state !== "connected") {
+    if (!isConnected()) {
       catchUp();
       void refreshFriends();
     } else {
@@ -465,14 +430,84 @@ export function startChat(id: number) {
   document.addEventListener("visibilitychange", wake);
   // In case realtime is blocked or down.
   const timer = setInterval(wake, 60_000);
-  void refreshFriends();
+  void import("pusher-js")
+    .then(({ default: Pusher }) => {
+      if (stopped) return;
+      const pusher = new Pusher(import.meta.env.VITE_PUSHER_KEY, {
+        cluster: import.meta.env.VITE_PUSHER_CLUSTER,
+        enabledTransports: ["ws", "wss"],
+        channelAuthorization: {
+          transport: "ajax",
+          endpoint: `${API_ORIGIN}/pusher/auth`,
+          customHandler: async ({ socketId, channelName }, callback) => {
+            try {
+              const response = await fetch(`${API_ORIGIN}/pusher/auth`, {
+                method: "POST",
+                credentials: "include",
+                body: new URLSearchParams({
+                  socket_id: socketId,
+                  channel_name: channelName,
+                }),
+              });
+              if (!response.ok) {
+                throw new Error(`Realtime sign-in failed (${response.status}).`);
+              }
+              callback(null, await response.json());
+            } catch (error) {
+              callback(error as Error, null);
+            }
+          },
+        },
+      });
+      const channel = pusher.subscribe(`private-user__${id}`);
+      isConnected = () => pusher.connection.state === "connected" && channel.subscribed;
+      // Also fires after a reconnect, which is when messages may have been missed.
+      channel.bind("pusher:subscription_succeeded", () => {
+        deviceDirectory.forget();
+        catchUp();
+        void refreshFriends();
+      });
+      channel.bind("message", (event: { id: number; clientMessageId?: string }) => {
+        if (event.clientMessageId !== undefined && sentHere.delete(event.clientMessageId)) {
+          return;
+        }
+        announced.add(event.id);
+        void sync();
+      });
+      channel.bind("devices", () => {
+        deviceDirectory.forget();
+        retryUnreadable();
+      });
+      channel.bind(
+        "incoming_friend_request",
+        (request: { senderName: string; senderImage: string | null }) => {
+          if (window.location.pathname !== "/dashboard/requests") {
+            showToast(
+              "/dashboard/requests",
+              request.senderName,
+              "Sent you a friend request",
+              request.senderImage,
+            );
+          }
+          void refreshFriends();
+        },
+      );
+      channel.bind("new_friend", refreshFriends);
+
+      disconnect = () => {
+        pusher.disconnect();
+      };
+    })
+    .catch((error) => console.error("Realtime:", error));
 
   return () => {
+    stopped = true;
     ready = false;
+    if (memory === chatMemory) chatMemory = createChatMemory();
     clearInterval(timer);
     window.removeEventListener("online", online);
     window.removeEventListener("focus", wake);
     document.removeEventListener("visibilitychange", wake);
-    pusher.disconnect();
+    disconnect?.();
   };
 }

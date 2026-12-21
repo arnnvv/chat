@@ -1,19 +1,14 @@
 import type { SafeUser } from "@chat/core/types";
 import { createRouter, defineRoute, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
+import { createEffect, createMemo, Errored, lazy, Loading, Show } from "solid-js";
 
 import { getNewPassword } from "@/actions";
-import { clearUnseen } from "@/chat";
 import { LoginFormSkeleton } from "@/components/auth/LoginFormSkeleton";
 import { SignupFormSkeleton } from "@/components/auth/SignupFormSkeleton";
-import { RecentChatsPage } from "@/components/RecentChats";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
-import { AddFriendPage } from "@/routes/add";
-import { ChatPage } from "@/routes/chat";
-import { DashboardLayout } from "@/routes/dashboard";
 import { EmailVerificationPage } from "@/routes/email-verification";
 import { ForgotPasswordPage } from "@/routes/forgot-password";
 import { ForgotOTPPage } from "@/routes/forgot2";
@@ -21,8 +16,6 @@ import { GetUsernamePage } from "@/routes/get-username";
 import { LoginPage } from "@/routes/login";
 import { NewPasswordPage } from "@/routes/new-password";
 import { NotFound } from "@/routes/not-found";
-import { RequestsPage } from "@/routes/requests";
-import { SetupDevicePage } from "@/routes/setup-device";
 import { SignupPage } from "@/routes/signup";
 import { getGuest, getHome, getMember, getUnnamed, getUnverified, MemberContext } from "@/session";
 
@@ -40,6 +33,20 @@ function Ready<T>(props: {
   );
 }
 
+const RecentChatsPage = lazy(() => import("@/components/RecentChats"), {
+  export: "RecentChatsPage",
+});
+
+const AddFriendPage = lazy(() => import("@/routes/add"), { export: "AddFriendPage" });
+
+const ChatPage = lazy(() => import("@/routes/chat"), { export: "ChatPage" });
+
+const DashboardLayout = lazy(() => import("@/routes/dashboard"), { export: "DashboardLayout" });
+
+const RequestsPage = lazy(() => import("@/routes/requests"), { export: "RequestsPage" });
+
+const SetupDevicePage = lazy(() => import("@/routes/setup-device"), { export: "SetupDevicePage" });
+
 const AuthSkeleton = (props: { children: JSX.Element }) => (
   <div class="flex min-h-dvh items-center justify-center bg-background p-4">{props.children}</div>
 );
@@ -55,7 +62,6 @@ function App(props: { children?: JSX.Element }) {
   createEffect(
     () => location.pathname,
     (path) => {
-      clearUnseen();
       document.title = path.startsWith("/dashboard/add")
         ? "Add friend"
         : path.startsWith("/dashboard")
@@ -158,11 +164,19 @@ export const Router = createRouter({
     },
     {
       path: "/dashboard",
-      component: (props: { children?: JSX.Element }) => (
-        <Member>
-          <DashboardLayout>{props.children}</DashboardLayout>
-        </Member>
-      ),
+      component: (props: { children?: JSX.Element }) => {
+        void DashboardLayout.preload();
+        const pathname = useLocation().pathname;
+        if (pathname.startsWith("/dashboard/chat/")) void ChatPage.preload();
+        else if (pathname === "/dashboard/add") void AddFriendPage.preload();
+        else if (pathname === "/dashboard/requests") void RequestsPage.preload();
+        else void RecentChatsPage.preload();
+        return (
+          <Member>
+            <DashboardLayout>{props.children}</DashboardLayout>
+          </Member>
+        );
+      },
       children: [
         { path: "/", component: RecentChatsPage },
         { path: "/add", component: AddFriendPage },

@@ -1,16 +1,32 @@
 import { deviceDirectory } from "@chat/core/engine";
-import { loadTrustContext, type TrustContext, trustStateFor } from "@chat/core/trust-store";
+import {
+  loadTrustContext,
+  onTrustChanged,
+  type TrustContext,
+  trustStateFor,
+} from "@chat/core/trust-store";
 import type { ChatDevices, Friend } from "@chat/core/types";
-import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onSettled,
+  Show,
+  useContext,
+} from "solid-js";
 
 import { chat, retryUnreadable } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
-import { DeviceVerificationModal } from "@/components/DeviceVerificationModal";
 import { MessagesComp } from "@/components/MessagesComp";
 import { Avatar } from "@/components/ui/avatar";
 import { ShieldAlert, ShieldCheck } from "@/components/ui/icons";
 import { initial } from "@/lib/utils";
 import { MemberContext } from "@/session";
+
+const DeviceVerificationModal = lazy(() => import("@/components/DeviceVerificationModal"), {
+  export: "DeviceVerificationModal",
+});
 
 interface Security {
   devices: ChatDevices;
@@ -28,13 +44,16 @@ export function ChatInterface(props: { friend: Friend }) {
   });
   const [isReviewing, setIsReviewing] = createSignal(false);
 
+  let trustRead = 0;
   const refreshTrustOf = async (contactId: number, isFresh = false) => {
+    const read = ++trustRead;
     const [devices, trust] = await Promise.all([
       (isFresh ? deviceDirectory.refresh(contactId) : deviceDirectory.get(contactId)).catch(
         () => null,
       ),
       loadTrustContext(),
     ]);
+    if (read !== trustRead) return;
     setSecurity((current) => ({
       devices: devices ?? current.devices,
       devicesLoaded: current.devicesLoaded || devices !== null,
@@ -44,16 +63,24 @@ export function ChatInterface(props: { friend: Friend }) {
 
   const refreshTrust = () => refreshTrustOf(props.friend.id);
 
-  // Pick up devices added since the page loaded.
+  const synced = createMemo(() => chat.revision > 0);
+  // Pick up initially learned trust and announced device changes.
   createEffect(
-    () => ({ id: props.friend.id, revision: chat.revision, retries: chat.retries }),
+    () => ({ id: props.friend.id, synced: synced(), retries: chat.retries }),
     ({ id }) => {
       void refreshTrustOf(id);
     },
   );
   onSettled(() => {
+    const unsubscribe = onTrustChanged((ids) => {
+      if (ids.has(props.friend.id) || ids.has(member().id)) void refreshTrust();
+    });
     window.addEventListener("focus", refreshTrust);
-    return () => window.removeEventListener("focus", refreshTrust);
+    return () => {
+      trustRead += 1;
+      unsubscribe();
+      window.removeEventListener("focus", refreshTrust);
+    };
   });
 
   const contactStates = createMemo(() => {
@@ -117,6 +144,7 @@ export function ChatInterface(props: { friend: Friend }) {
 
   const openSecurity = async () => {
     // What is about to be compared or trusted must not be an earlier answer.
+    void DeviceVerificationModal.preload();
     await refreshTrustOf(props.friend.id, true);
     setIsReviewing(true);
   };

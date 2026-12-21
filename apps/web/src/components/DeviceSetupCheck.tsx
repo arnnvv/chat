@@ -15,9 +15,12 @@ export function DeviceSetupCheck(props: { children: JSX.Element }) {
     "checking",
   );
 
+  let attempt = 0;
   const check = async (id: number) => {
+    const current = ++attempt;
     try {
       const result = await checkDevice({ id });
+      if (current !== attempt) return;
       if (result === "setup") {
         navigate("/setup-device", { replace: true });
         return;
@@ -28,13 +31,16 @@ export function DeviceSetupCheck(props: { children: JSX.Element }) {
       setState(result);
     } catch {
       // A network problem must not send anyone through setup again.
-      setState("failed");
+      if (current === attempt) setState("failed");
     }
   };
   createEffect(
     createMemo(() => member().id),
     (id) => {
       void check(id);
+      return () => {
+        attempt += 1;
+      };
     },
   );
   const retry = () => void check(member().id);

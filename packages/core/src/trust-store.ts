@@ -137,6 +137,16 @@ function toPin(device: PublicDeviceInfo, verifiedAt: number | null) {
   return keys ? { deviceId: device.id, userId: device.userId, ...keys, verifiedAt } : null;
 }
 
+const trustListeners = new Set<(userIds: ReadonlySet<number>) => void>();
+
+/** Notifies the UI after a local trust write has committed. */
+export function onTrustChanged(listener: (userIds: ReadonlySet<number>) => void) {
+  trustListeners.add(listener);
+  return () => {
+    trustListeners.delete(listener);
+  };
+}
+
 /**
  * Runs one read-modify-write over both trust stores in a single transaction,
  * so two tabs can't both believe they are seeing a contact for the first time.
@@ -144,7 +154,10 @@ function toPin(device: PublicDeviceInfo, verifiedAt: number | null) {
 async function updateTrust(
   change: (
     current: { pins: TrustedDevice[]; passkeys: TrustedPasskey[] },
-    stores: { pins: IDBObjectStore; passkeys: IDBObjectStore },
+    stores: {
+      pins: { put: (pin: TrustedDevice) => void };
+      passkeys: { put: (passkey: TrustedPasskey) => void; delete: (userId: number) => void };
+    },
   ) => void,
 ) {
   const db = await getCryptoDB();
@@ -157,16 +170,37 @@ async function updateTrust(
   const passkeys = transaction.objectStore(TRUSTED_PASSKEY_STORE_NAME);
   const pinRequest = pins.getAll();
   const passkeyRequest = passkeys.getAll();
+  const changed = new Set<number>();
   passkeyRequest.onsuccess = () => {
     change(
       {
         pins: pinRequest.result as TrustedDevice[],
         passkeys: passkeyRequest.result as TrustedPasskey[],
       },
-      { pins, passkeys },
+      {
+        pins: {
+          put(pin) {
+            pins.put(pin);
+            changed.add(pin.userId);
+          },
+        },
+        passkeys: {
+          put(passkey) {
+            passkeys.put(passkey);
+            changed.add(passkey.userId);
+          },
+          delete(userId) {
+            passkeys.delete(userId);
+            changed.add(userId);
+          },
+        },
+      },
     );
   };
   await done;
+  if (changed.size) {
+    for (const listener of trustListeners) listener(changed);
+  }
 }
 
 export const trustStore = {

@@ -1,5 +1,5 @@
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { createEffect, createSignal, omit, Show } from "solid-js";
+import { createSignal, omit, Show } from "solid-js";
 
 import { cn } from "@/lib/utils";
 
@@ -14,34 +14,35 @@ type AvatarProps = Omit<ComponentProps<"span">, "class" | "children"> & {
 export function Avatar(props: AvatarProps) {
   const [loaded, setLoaded] = createSignal<string | null>(null);
 
-  // Loaded out of sight first, so that a broken picture is never seen.
-  createEffect(
-    () => props.src,
-    (src) => {
-      if (!src) return undefined;
-      const image = new Image();
-      image.addEventListener("load", () => setLoaded(src), { once: true });
-      image.src = src;
-      return () => {
-        image.src = "";
-      };
-    },
-  );
-
   return (
     <span
       {...omit(props, "class", "src", "alt", "children")}
-      class={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", props.class)}
+      class={cn("relative flex shrink-0 overflow-hidden rounded-full", props.class ?? "size-10")}
     >
-      <Show
-        when={props.src && loaded() === props.src}
-        fallback={
-          <span class="flex h-full w-full items-center justify-center rounded-full bg-secondary text-[0.8em] font-medium text-muted-foreground">
-            {props.children}
-          </span>
-        }
+      <span
+        class={[
+          "flex h-full w-full items-center justify-center rounded-full bg-secondary text-[0.8em] font-medium text-muted-foreground",
+          { invisible: loaded() === props.src },
+        ]}
+        aria-hidden={loaded() === props.src ? "true" : undefined}
       >
-        <img src={props.src} alt={props.alt ?? ""} class="aspect-square h-full w-full" />
+        {props.children}
+      </span>
+      <Show when={props.src} keyed>
+        {(src) => (
+          <img
+            src={src}
+            alt={props.alt ?? ""}
+            decoding="async"
+            loading="lazy"
+            class={[
+              "absolute inset-0 aspect-square h-full w-full",
+              { invisible: loaded() !== src },
+            ]}
+            onLoad={() => setLoaded(src)}
+            onError={() => setLoaded(null)}
+          />
+        )}
       </Show>
     </span>
   );

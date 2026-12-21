@@ -2,7 +2,7 @@ import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Show, useContext } from "solid-js";
 
-import { chat, startChat } from "@/chat";
+import { chat, clearUnseen, startChat } from "@/chat";
 import { DeviceSetupCheck } from "@/components/DeviceSetupCheck";
 import { FriendRequestSidebarOption } from "@/components/FriendRequestSidebarOption";
 import { SidebarChatList } from "@/components/SidebarChatList";
@@ -21,6 +21,10 @@ export function DashboardLayout(props: { children: JSX.Element }) {
   createEffect(userId, (id) => startChat(id));
 
   const location = useLocation();
+  createEffect(
+    () => location.pathname,
+    () => clearUnseen(),
+  );
   const view = createMemo(() =>
     location.pathname.startsWith("/dashboard/chat/")
       ? "chat"
@@ -54,7 +58,7 @@ export function DashboardLayout(props: { children: JSX.Element }) {
           <nav class="flex flex-1 flex-col px-3 pt-2 pb-3">
             <ul class="flex flex-1 flex-col gap-6">
               <li class="flex flex-col">
-                <Show when={chat.loaded} fallback={<ChatListSkeleton />}>
+                <Show when={chat.friendsLoaded} fallback={<ChatListSkeleton />}>
                   <Show when={chat.friends.length > 0}>
                     <div class={SECTION_TITLE}>Chats</div>
                     <SidebarChatList />
@@ -78,7 +82,7 @@ export function DashboardLayout(props: { children: JSX.Element }) {
                   </li>
                   <li>
                     <Show
-                      when={chat.loaded}
+                      when={chat.requestsLoaded}
                       fallback={<Skeleton height={36} width={200} containerClass="flex-1" />}
                     >
                       <FriendRequestSidebarOption />

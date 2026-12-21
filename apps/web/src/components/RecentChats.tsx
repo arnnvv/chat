@@ -13,7 +13,7 @@ export function RecentChatsPage() {
   return (
     <div class="w-full max-w-2xl px-3 py-6 md:px-6 md:py-8">
       <h1 class="mb-6 text-2xl font-semibold tracking-tight">Recent chats</h1>
-      <Show when={chat.loaded} fallback={<RecentChatsSkeleton />}>
+      <Show when={chat.friendsLoaded} fallback={<RecentChatsSkeleton />}>
         <RecentChats />
       </Show>
     </div>

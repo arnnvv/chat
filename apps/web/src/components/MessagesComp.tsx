@@ -1,4 +1,4 @@
-import { decryptConversationMessages, describeDecryptionFailure } from "@chat/core/engine";
+import { describeDecryptionFailure } from "@chat/core/engine";
 import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import type { Friend, Message, SafeUser } from "@chat/core/types";
 import type { JSX } from "@solidjs/web";
@@ -7,21 +7,12 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { toast } from "solid-sonner";
 
 import { api } from "@/api";
-import { chat, onDelivery } from "@/chat";
+import { chat, chatMemory, onDelivery } from "@/chat";
+import type { ShownMessage as Shown } from "@/chat-memory";
 import { Avatar } from "@/components/ui/avatar";
 import { Check, Loader2 } from "@/components/ui/icons";
 import { initial } from "@/lib/utils";
 import { createVirtualizer } from "@/lib/virtualizer";
-
-interface Shown {
-  key: string;
-  message: Message | null;
-  mine: boolean;
-  /** null until it has been decrypted. */
-  text: string | null;
-  time: number;
-  failed: boolean;
-}
 
 function formatTime(time: number) {
   const date = new Date(time);
@@ -40,12 +31,14 @@ function ChatMessage(props: {
   return (
     <div class={["chat-message", props.follows ? "pt-0.5" : "pt-3"]}>
       <div class={["flex items-end gap-2", { "flex-row-reverse": props.row.mine }]}>
-        <Avatar
-          class={props.follows ? "invisible h-7 w-7 text-xs" : "h-7 w-7 text-xs"}
-          src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
-        >
-          {initial(props.row.mine ? props.sessionUser : props.friend)}
-        </Avatar>
+        <Show when={!props.follows} fallback={<span class="size-7 shrink-0" />}>
+          <Avatar
+            class="size-7 text-xs"
+            src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
+          >
+            {initial(props.row.mine ? props.sessionUser : props.friend)}
+          </Avatar>
+        </Show>
         <div
           class={[
             "max-w-[min(36rem,80%)] min-w-0 rounded-lg px-3 py-1.5 text-message wrap-break-word",
@@ -84,12 +77,58 @@ function ChatMessage(props: {
 /** Keyed by what stays the same while a message goes from sending to sent. */
 const keyOf = (message: Message) => message.clientMessageId ?? String(message.id);
 
-function merge(current: Shown[], next: Shown[]) {
-  const byId = new Map(current.map((item) => [item.message?.id, item]));
-  for (const item of next) {
-    byId.set(item.message?.id, item);
+/** Both inputs are chronological; overlapping deliveries replace only changed rows. */
+function merge(current: Shown[], next: Shown[], keys: Set<string>) {
+  let result = current;
+  const first = next[0]?.message?.id ?? 0;
+  const last = next.at(-1)?.message?.id ?? 0;
+  if (first > (current.at(-1)?.message?.id ?? 0)) {
+    for (const item of next) keys.add(item.key);
+    return [...current, ...next];
   }
-  return [...byId.values()].sort((a, b) => (a.message?.id ?? 0) - (b.message?.id ?? 0));
+  if (last < (current[0]?.message?.id ?? 0)) {
+    for (const item of next) keys.add(item.key);
+    return [...next, ...current];
+  }
+  for (const item of next) {
+    const id = item.message?.id ?? 0;
+    let low = 0;
+    let high = result.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if ((result[mid].message?.id ?? 0) < id) low = mid + 1;
+      else high = mid;
+    }
+    const previous = result[low];
+    if (previous?.message?.id === id) {
+      if (
+        item.text === null ||
+        (item.failed &&
+          !previous.failed &&
+          previous.text !== null &&
+          previous.message.content === item.message?.content)
+      )
+        continue;
+      if (
+        previous.message.content !== item.message?.content ||
+        previous.key !== item.key ||
+        previous.mine !== item.mine ||
+        previous.text !== item.text ||
+        previous.failed !== item.failed ||
+        previous.time !== item.time
+      ) {
+        if (result === current) result = current.slice();
+        keys.delete(previous.key);
+        keys.add(item.key);
+        result[low] = item;
+      }
+    } else {
+      if (result === current) result = current.slice();
+      keys.add(item.key);
+      result.splice(low, 0, item);
+    }
+  }
+  return result;
 }
 
 const fromOutbox = (record: OutboxRecord) => ({
@@ -126,22 +165,31 @@ function VirtualRow(props: {
 
 export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) => {
   let scroller!: HTMLDivElement;
-  const [items, setItems] = createSignal<Shown[]>([]);
+  const memory = chatMemory;
+  const conversationId = props.friend.id;
+  const cached = memory.history(conversationId);
+  let active = true;
+  let restoreScroll = cached?.scrollTop ?? null;
+  const [items, setItems] = createSignal<Shown[]>(cached?.items ?? []);
   const [pending, setPending] = createSignal<OutboxRecord[]>([]);
-  const [hasMore, setHasMore] = createSignal(false);
+  const [hasMore, setHasMore] = createSignal(cached?.hasMore ?? false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
   /** What `items` is about to be: a signal reads as it was until it is flushed. */
-  let loaded: Shown[] = [];
-  let atBottom = true;
+  let loaded: Shown[] = cached?.items ?? [];
+  const sentKeys = new Set(loaded.map((item) => item.key));
+  let more = cached?.hasMore ?? false;
+  let atBottom = restoreScroll === null;
+  let scrollTop = restoreScroll ?? 0;
+  let pageLoaded = false;
   let isFetching = false;
   /** Distance from the end, while older messages are added above. */
   let anchor: number | null = null;
 
   // One batch: stored text is read in one go, and anything new is saved together.
   const decrypt = async (messages: Message[], currentUserId: number, contactId: number) => {
-    const outcomes = await decryptConversationMessages(
-      messages.map((message) => ({ message, currentUserId, contactId })),
-    ).catch((error: unknown) => messages.map(() => ({ ok: false as const, error })));
+    const outcomes = await memory
+      .resolve(messages, currentUserId, contactId)
+      .catch((error: unknown) => messages.map(() => ({ ok: false as const, error })));
     return messages.map((message, index) => {
       const base = { key: keyOf(message), message, mine: message.senderId === currentUserId };
       const outcome = outcomes[index];
@@ -162,7 +210,8 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   };
 
   const commit = (next: Shown[]) => {
-    loaded = merge(loaded, next);
+    if (!active || memory !== chatMemory || !next.length) return;
+    loaded = merge(loaded, next, sentKeys);
     setItems(loaded);
   };
 
@@ -170,13 +219,24 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   const showPending = async (contactId: number) => {
     const read = ++pendingRead;
     const outbox = await sessionStore.listOutbox().catch(() => null);
-    if (outbox && read === pendingRead) {
+    if (active && outbox && read === pendingRead) {
       setPending(outbox.filter(({ input }) => input.receiverId === contactId));
     }
   };
 
   const ids = createMemo(() => ({ contactId: props.friend.id, userId: props.sessionUser.id }), {
     equals: (a, b) => a.contactId === b.contactId && a.userId === b.userId,
+  });
+
+  onSettled(() => () => {
+    active = false;
+    if (memory === chatMemory && pageLoaded && loaded.length) {
+      memory.saveHistory(conversationId, {
+        items: loaded,
+        hasMore: more,
+        scrollTop: atBottom ? null : scrollTop,
+      });
+    }
   });
 
   // From here on, whatever arrives or is sent is shown without fetching it.
@@ -195,38 +255,72 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         if (theirs.length > 0) {
           commit(await decrypt(theirs, userId, contactId));
         }
-        await showPending(contactId);
+        if (!messages.length) await showPending(contactId);
       })();
     }),
   );
 
-  // The newest page, once: the first sync decrypts everything in order.
+  // Fetch ciphertext in parallel with sync. New ratchet work waits for the first sync.
+  let pageRequest: ReturnType<typeof api.messages> | undefined;
+  const fetchLatest = () => {
+    pageRequest = api.messages(conversationId);
+    void pageRequest.catch(() => undefined);
+    return pageRequest;
+  };
+  onSettled(() => {
+    if (!pageRequest) void fetchLatest();
+    void showPending(conversationId);
+    if (!cached && chat.revision === 0) {
+      void pageRequest
+        ?.then(async ({ messages }) => {
+          const outcomes = await memory.readCached(messages, props.sessionUser.id, conversationId);
+          if (!active || pageLoaded || !outcomes.some((outcome) => outcome?.ok)) return;
+          commit(
+            messages.map((message, index) => ({
+              key: keyOf(message),
+              message,
+              mine: message.senderId === props.sessionUser.id,
+              text: outcomes[index]?.plaintext ?? null,
+              time: outcomes[index]?.sentAt ?? Date.parse(message.createdAt),
+              failed: false,
+            })),
+          );
+        })
+        .catch(() => undefined);
+    }
+  });
   createEffect(
-    () => ({ ...ids(), revision: chat.revision }),
-    ({ contactId, userId, revision }) => {
-      if (revision === 0 || isLoaded) {
-        return undefined;
-      }
-      let cancelled = false;
+    () => chat.revision,
+    (revision) => {
+      if (revision === 0 || isLoaded) return;
       isLoaded = true;
-      const load = async () => {
+      void (async () => {
         try {
-          const page = await api.messages(contactId);
-          const shown = await decrypt(page.messages, userId, contactId);
+          const page = await (pageRequest ?? fetchLatest());
+          if (!active) return;
+          const shown = await decrypt(page.messages, props.sessionUser.id, conversationId);
+          if (!active) return;
+          // A cached conversation can have a gap if over a page arrived while away.
+          const lastCached = cached?.items.at(-1)?.message?.id;
+          const first = page.messages[0]?.id;
+          const gap =
+            lastCached !== undefined && first !== undefined && first > lastCached && page.hasMore;
+          if (gap) {
+            loaded = loaded.filter((row) => (row.message?.id ?? 0) >= first);
+            sentKeys.clear();
+            for (const row of loaded) sentKeys.add(row.key);
+            restoreScroll = null;
+            atBottom = true;
+          }
           commit(shown);
-          setHasMore(page.hasMore);
+          pageLoaded = true;
+          if (!cached || gap) more = page.hasMore;
+          setHasMore(more);
         } catch {
-          // Tried again with the next change.
           isLoaded = false;
+          pageRequest = undefined;
         }
-        if (!cancelled) {
-          await showPending(contactId);
-        }
-      };
-      void load();
-      return () => {
-        cancelled = true;
-      };
+      })();
     },
   );
 
@@ -244,7 +338,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
 
   const fetchPrevious = async () => {
     const oldest = loaded[0]?.message?.id;
-    if (isFetching || !hasMore() || !oldest) {
+    if (isFetching || !pageLoaded || chat.revision === 0 || !hasMore() || !oldest) {
       return;
     }
     const contactId = props.friend.id;
@@ -254,9 +348,11 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     try {
       const page = await api.messages(contactId, oldest);
       const shown = await decrypt(page.messages, userId, contactId);
+      if (!active || memory !== chatMemory) return;
       anchor = scroller.scrollHeight - scroller.scrollTop;
       commit(shown);
-      setHasMore(page.hasMore);
+      more = page.hasMore;
+      setHasMore(more);
     } catch {
       toast.error("Failed to load older messages.");
     } finally {
@@ -265,17 +361,25 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     }
   };
 
+  const optimisticMessages = createMemo(
+    () => chat.pending.filter(({ contactId }) => contactId === conversationId),
+    {
+      equals: (previous, next) =>
+        previous.length === next.length && previous.every((item, i) => item.id === next[i].id),
+    },
+  );
   const rows = createMemo(() => {
-    const sent = new Set(items().map((item) => item.key));
-    const optimistic = chat.pending.filter(({ contactId }) => contactId === props.friend.id);
+    const current = items();
+    const optimistic = optimisticMessages();
+    if (!optimistic.length && !pending().length) return current;
     const optimisticIds = new Set(optimistic.map(({ id }) => id));
     return [
-      ...items(),
+      ...current,
       ...pending()
-        .filter(({ id }) => !sent.has(id) && !optimisticIds.has(id))
+        .filter(({ id }) => !sentKeys.has(id) && !optimisticIds.has(id))
         .map(fromOutbox),
       ...optimistic
-        .filter(({ id }) => !sent.has(id))
+        .filter(({ id }) => !sentKeys.has(id))
         .map(({ id, text, time }) => ({
           key: id,
           message: null,
@@ -301,7 +405,10 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   // Also runs as rows are measured, which changes the total height.
   const totalSize = createMemo(() => virtual().totalSize);
   createEffect(totalSize, () => {
-    if (anchor !== null) {
+    if (restoreScroll !== null && totalSize() > 0) {
+      scroller.scrollTop = restoreScroll;
+      restoreScroll = null;
+    } else if (anchor !== null) {
       scroller.scrollTop = scroller.scrollHeight - anchor;
       anchor = null;
     } else if (atBottom) {
@@ -315,7 +422,8 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
       id="messages"
       class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none] md:px-6"
       onScroll={() => {
-        atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+        scrollTop = scroller.scrollTop;
+        atBottom = scroller.scrollHeight - scrollTop - scroller.clientHeight < 40;
         if (scroller.scrollTop < 200) {
           void fetchPrevious();
         }

@@ -93,6 +93,19 @@ describe("trust", () => {
     expect(trust.trustStateFor(ghost, context)).toBe("new");
   });
 
+  it("notifies only after a trust write commits", async () => {
+    const { trust } = await load();
+    const changed = vi.fn<(userIds: ReadonlySet<number>) => void>();
+    const unsubscribe = trust.onTrustChanged(changed);
+    const contact = device(4, 7);
+    await trust.trustStore.trustOnFirstUse(7, [contact]);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(new Set([7]));
+    expect((await trust.loadTrustContext()).pins.has(4)).toBe(true);
+    await trust.trustStore.trustOnFirstUse(7, [contact]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
   it("takes a later passkey only from a device it already trusts", async () => {
     const { trust, passkey } = await load();
     const { p256 } = await import("@noble/curves/nist.js");
@@ -192,6 +205,48 @@ describe("local history", () => {
     expect(await sessions.getCachedMessage(123, 1, other)).toBeNull();
     await expect(commit("replaced", other)).rejects.toThrow();
     expect((await sessions.getCachedMessage(123, 1, digest))?.plaintext).toBe("secret");
+  });
+
+  it("only reads authenticated, account-matching history before sync", async () => {
+    const { sessions } = await load();
+    const { cryptoStore, getCryptoDB } = await import("@chat/core/crypto-store");
+    const { readCachedConversationMessages } = await import("@chat/core/engine");
+    await cryptoStore.saveDeviceId("1");
+    const saved = { ...message, id: 123, clientMessageId: null, createdAt: "" };
+    await sessions.commitDecryptions({
+      ownDeviceId: 1,
+      states: new Map(),
+      cached: [
+        {
+          messageId: saved.id,
+          entry: { plaintext: "secret", digest: messageDigest(saved), sentAt: 5 },
+        },
+      ],
+      consumedOneTimePreKeyIds: [],
+      pins: [],
+    });
+    const db = await getCryptoDB();
+    const tx = db.transaction("message-cache", "readwrite");
+    tx.objectStore("message-cache").put({
+      id: "1:5",
+      messageId: 5,
+      deviceId: 1,
+      plaintext: "legacy",
+      updatedAt: 0,
+    });
+    await new Promise((resolve) => {
+      tx.oncomplete = resolve;
+    });
+    const input = { currentUserId: 1, contactId: 2, message: saved };
+    expect(
+      await readCachedConversationMessages([
+        input,
+        { ...input, message: { ...saved, content: "altered" } },
+        { ...input, currentUserId: 3 },
+        { ...input, message: { ...saved, id: 5 } },
+      ]),
+    ).toEqual([{ ok: true, plaintext: "secret", sentAt: 5 }, undefined, undefined, undefined]);
+    expect((await sessions.getCachedRecords([5], 1)).get(5)?.digest).toBeUndefined();
   });
 
   it("keeps history from before the upgrade, then binds it", async () => {

@@ -20,7 +20,7 @@ export function ChatPage(props: { chatId: string }) {
       when={friend()?.id}
       keyed
       fallback={
-        <Show when={chat.loaded} fallback={<ChatLoading />}>
+        <Show when={chat.friendsLoaded} fallback={<ChatLoading />}>
           <NotFound />
         </Show>
       }

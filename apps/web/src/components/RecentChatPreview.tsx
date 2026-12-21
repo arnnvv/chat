@@ -1,8 +1,7 @@
-import { decryptConversationMessage } from "@chat/core/engine";
 import type { Friend } from "@chat/core/types";
-import { createEffect, createSignal, Match, Switch, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, Switch, useContext } from "solid-js";
 
-import { chat } from "@/chat";
+import { chat, chatMemory } from "@/chat";
 import { Lock } from "@/components/ui/icons";
 import { MemberContext } from "@/session";
 
@@ -11,24 +10,50 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
   // undefined until it has been tried, null when it can't be read.
   const [preview, setPreview] = createSignal<string | null | undefined>(undefined);
 
+  const isSynced = createMemo(() => chat.revision > 0);
+
+  const lastMessage = createMemo(
+    () => {
+      const message = props.friend.lastMessage;
+      return message && { ...message };
+    },
+    {
+      equals: (a, b) =>
+        a?.id === b?.id &&
+        a?.content === b?.content &&
+        a?.senderId === b?.senderId &&
+        a?.recipientId === b?.recipientId,
+    },
+  );
+
+  let attempted: ReturnType<typeof lastMessage>;
+  let failed = true;
   createEffect(
     () => ({
-      message: props.friend.lastMessage && { ...props.friend.lastMessage },
+      message: lastMessage(),
       contactId: props.friend.id,
       currentUserId: member().id,
       // Not before the first sync: this must not decrypt out of order.
-      synced: chat.revision > 0,
+      synced: isSynced(),
       retries: chat.retries,
     }),
     ({ message, contactId, currentUserId, synced }) => {
-      if (!message || !synced) return undefined;
+      if (!message || !synced || (message === attempted && !failed)) return undefined;
+      if (attempted !== message) setPreview(undefined);
+      attempted = message;
+      failed = true;
       let cancelled = false;
-      decryptConversationMessage({ message, currentUserId, contactId }).then(
-        ({ plaintext }) => {
-          if (!cancelled) setPreview(plaintext);
+      const memory = chatMemory;
+      memory.resolve([message], currentUserId, contactId).then(
+        ([outcome]) => {
+          if (!cancelled && memory === chatMemory) {
+            failed = !outcome?.ok;
+            if (outcome?.ok) setPreview(outcome.plaintext);
+            else setPreview(null);
+          }
         },
         () => {
-          if (!cancelled) setPreview(null);
+          if (!cancelled && memory === chatMemory) setPreview(null);
         },
       );
       return () => {
