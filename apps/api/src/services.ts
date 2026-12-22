@@ -38,9 +38,6 @@ export function createServices(): Services {
     async publish(channels, event, data) {
       await pusher.trigger(channels, event, data);
     },
-    async publishBatch(events) {
-      await pusher.triggerBatch(events);
-    },
     authorizeChannel: (socketId, channel) => pusher.authorizeChannel(socketId, channel),
     async uploadImage(file) {
       const result = await uploads.uploadFiles(file);

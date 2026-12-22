@@ -35,9 +35,6 @@ import {
   type ChatTransport,
   type DeviceStateResponse,
   type Message,
-  SEND_BATCH_BYTES,
-  SEND_BATCH_LIMIT,
-  type SendMessageResult,
 } from "@chat/core/types";
 import {
   envelopeToTransport,
@@ -194,15 +191,16 @@ async function withSessionLocks<T>(deviceIds: number[], task: () => Promise<T>):
  * key bundle is used only if its identity keys match the pinned ones. Saves
  * nothing: the caller holds the lock and commits the returned state.
  */
-async function encryptForTrustedDevice(
-  device: TrustedDevice,
-  plaintext: Uint8Array,
-  identityDHKey: KeyPair,
-  state: DeviceSessions,
-) {
+async function encryptForTrustedDevice(device: TrustedDevice, plaintext: Uint8Array) {
+  const identityKeys = await sessionStore.getIdentityKeys();
+  if (!identityKeys) {
+    throw new Error("Identity keys are unavailable on this device.");
+  }
+
   const pinnedDHKey = decodeBase64(device.identityDHKey);
   const pinnedSigningKey = decodeBase64(device.identitySigningKey);
 
+  const state = await sessionStore.getDeviceSessions(device.deviceId);
   const boundSessions = state.sessions.filter((candidate) => isBoundTo(candidate, pinnedDHKey));
   let session = boundSessions.at(0);
   const olderSessions = boundSessions.slice(1);
@@ -218,7 +216,7 @@ async function encryptForTrustedDevice(
     }
 
     const signedPreKey = decodeBase64(bundle.signedPreKey.publicKey);
-    const x3dhResult = await initiateX3DH(identityDHKey, {
+    const x3dhResult = await initiateX3DH(identityKeys.dhKeyPair, {
       identityKey: pinnedSigningKey,
       identityDHKey: pinnedDHKey,
       signedPreKey,
@@ -234,7 +232,7 @@ async function encryptForTrustedDevice(
     });
 
     const pendingPreKey: X3DHTransportData = {
-      senderIdentityDHKey: encodeBase64(identityDHKey.publicKey),
+      senderIdentityDHKey: encodeBase64(identityKeys.dhKeyPair.publicKey),
       senderEphemeralKey: encodeBase64(x3dhResult.ephemeralPublicKey),
       kemCiphertext: encodeBase64(x3dhResult.kemCiphertext),
       usedSignedPreKeyId: x3dhResult.usedSignedPreKeyId,
@@ -523,24 +521,6 @@ async function readCache(
       return found ? { ok: true, ...found } : "conflict";
     }),
   );
-}
-
-/** Resolves only text already bound to these exact messages on this device. */
-export async function readCachedConversationMessages(inputs: DecryptConversationMessageInput[]) {
-  if (!inputs.length) return [];
-  const ownDeviceId = await getOwnDeviceId();
-  const records = await sessionStore.getCachedRecords(
-    inputs.map(({ message }) => message.id),
-    ownDeviceId,
-  );
-  return inputs.map(({ message, currentUserId, contactId }) => {
-    const isOurs = message.senderId === currentUserId && message.recipientId === contactId;
-    const isTheirs = message.senderId === contactId && message.recipientId === currentUserId;
-    if (!isOurs && !isTheirs) return undefined;
-    const record = records.get(message.id);
-    if (!record?.digest || record.digest !== messageDigest(message)) return undefined;
-    return { ok: true as const, plaintext: record.plaintext, sentAt: record.sentAt };
-  });
 }
 
 /**
@@ -933,23 +913,8 @@ export async function queueMessage(
   return withSessionLocks(
     targets.map((device) => device.deviceId),
     async () => {
-      const [identityKeys, sessions] = await Promise.all([
-        sessionStore.getIdentityKeys(),
-        sessionStore
-          .getManyDeviceSessions(targets.map((device) => device.deviceId))
-          .catch(() => undefined),
-      ]);
-      if (!identityKeys) throw new Error("Identity keys are unavailable on this device.");
       const results = await Promise.allSettled(
-        targets.map(async (device) =>
-          encryptForTrustedDevice(
-            device,
-            plaintext,
-            identityKeys.dhKeyPair,
-            sessions?.get(device.deviceId) ??
-              (await sessionStore.getDeviceSessions(device.deviceId)),
-          ),
-        ),
+        targets.map((device) => encryptForTrustedDevice(device, plaintext)),
       );
       const recipients: Record<number, RatchetRecipientPayload> = {};
       const states: Array<{ remoteDeviceId: number; state: DeviceSessions }> = [];
@@ -1011,117 +976,42 @@ export async function flushOutbox(
 ) {
   return withLock("chat-outbox", async () => {
     const result: OutboxResult = { sent: [], rejected: [] };
-    const transport = api();
-    const records = await sessionStore.listOutbox();
-    const encoder = new TextEncoder();
-    // A batch marks optimistic echoes before the request. Only confirmed
-    // deliveries keep that marker after a reply, rejection or fallback.
-    const provisional = new Set<string>();
-    function markSending(clientMessageId: string) {
-      provisional.add(clientMessageId);
-      onSending?.(clientMessageId);
-    }
-    function clearUnsent() {
-      for (const clientMessageId of provisional) onUnsent?.(clientMessageId);
-      provisional.clear();
-    }
-    let offset = 0;
-    try {
-      while (offset < records.length) {
-        const batch = [records[offset]];
-        if (transport.sendMessages && offset + 1 < records.length) {
-          let size = encoder.encode(JSON.stringify(batch[0].input)).length;
-          while (batch.length < SEND_BATCH_LIMIT && offset + batch.length < records.length) {
-            const next = records[offset + batch.length];
-            const nextSize = encoder.encode(JSON.stringify(next.input)).length;
-            if (size + nextSize > SEND_BATCH_BYTES) break;
-            batch.push(next);
-            size += nextSize;
-          }
+    for (const record of await sessionStore.listOutbox()) {
+      onSending?.(record.id);
+      let message: Message;
+      try {
+        message = await api().sendMessage(record.input);
+      } catch (error) {
+        onUnsent?.(record.id);
+        if (!(error instanceof ApiError) || !error.permanent) {
+          break;
         }
-        let replies: SendMessageResult[];
-        if (batch.length > 1 && transport.sendMessages) {
-          for (const record of batch) markSending(record.id);
-          try {
-            replies = await transport.sendMessages(batch.map(({ input }) => input));
-          } catch (error) {
-            // A client can briefly outlive the backend deployment it was built
-            // for. Never discard a batch after a request-level rejection.
-            if (error instanceof ApiError && error.permanent) {
-              clearUnsent();
-              const count = await sendOneAtATime(batch);
-              if (count !== batch.length) break;
-              offset += count;
-              continue;
-            }
-            break;
-          }
-          if (replies.length !== batch.length) break;
-        } else {
-          const count = await sendOneAtATime(batch);
-          if (count !== batch.length) break;
-          offset += count;
-          continue;
-        }
-
-        let completed = 0;
-        for (let index = 0; index < batch.length; index++) {
-          if (!(await finish(batch[index], replies[index]))) break;
-          completed += 1;
-        }
-        if (completed !== batch.length) break;
-        offset += completed;
+        // It may have been refused over a device that is gone by now.
+        deviceDirectory.forget(record.input.receiverId);
+        await sessionStore.removeFromOutbox(record.id);
+        result.rejected.push({ record, reason: error.message });
+        continue;
       }
-    } finally {
-      clearUnsent();
-    }
-
-    async function finish(record: OutboxRecord, reply: SendMessageResult) {
-      if ("message" in reply) {
-        const { message } = reply;
-        if (
-          message.clientMessageId !== record.id ||
-          message.recipientId !== record.input.receiverId
-        )
-          return false;
-        try {
-          await sessionStore.completeOutbox(record, record.input.senderDeviceId, message.id);
-          result.sent.push({ record, message });
-          provisional.delete(record.id);
-          onSent?.({ record, message });
-        } catch {
-          return false;
-        }
-      } else {
-        if (!new ApiError(reply.status, reply.error).permanent) return false;
-        await reject(record, reply.error);
+      if (
+        !message ||
+        message.clientMessageId !== record.id ||
+        message.recipientId !== record.input.receiverId
+      ) {
+        onUnsent?.(record.id);
+        break;
       }
-      return true;
-    }
-
-    async function reject(record: OutboxRecord, reason: string) {
-      deviceDirectory.forget(record.input.receiverId);
-      await sessionStore.removeFromOutbox(record.id);
-      result.rejected.push({ record, reason });
-    }
-
-    async function sendOneAtATime(batch: OutboxRecord[]) {
-      let completed = 0;
-      for (const record of batch) {
-        markSending(record.id);
-        let reply: SendMessageResult;
-        try {
-          reply = { message: await transport.sendMessage(record.input) };
-        } catch (error) {
-          if (!(error instanceof ApiError) || !error.permanent) break;
-          await reject(record, error.message);
-          completed += 1;
-          continue;
-        }
-        if (!(await finish(record, reply))) break;
-        completed += 1;
+      try {
+        await sessionStore.completeOutbox(record, record.input.senderDeviceId, message.id);
+      } catch {
+        onUnsent?.(record.id);
+        break;
       }
-      return completed;
+      result.sent.push({ record, message });
+      try {
+        onSent?.({ record, message });
+      } catch {
+        break;
+      }
     }
     return result;
   });
@@ -1135,7 +1025,7 @@ export interface SyncOptions {
   after?: number;
   /** Whether to look again a little further back, for ids that came late. */
   overlap?: boolean;
-  onMessage?: (message: Message, outcome: DecryptOutcome | undefined) => void;
+  onMessage?: (message: Message) => void;
 }
 
 /**
@@ -1176,7 +1066,7 @@ export async function syncMessages(
         if (outcome && !outcome.ok && isTemporary(outcome.error)) {
           throw outcome.error;
         }
-        onMessage?.(message, outcome);
+        onMessage?.(message);
         if (message.id > start) {
           fresh.push(message);
         }

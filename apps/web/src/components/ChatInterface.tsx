@@ -1,28 +1,17 @@
 import { deviceDirectory } from "@chat/core/engine";
 import { loadTrustContext, type TrustContext, trustStateFor } from "@chat/core/trust-store";
 import type { ChatDevices, Friend } from "@chat/core/types";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  onSettled,
-  Show,
-  useContext,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show, useContext } from "solid-js";
 import { toast } from "solid-sonner";
 
-import { chat, chatMemory, retryUnreadable } from "@/chat";
+import { chat, chatGeneration, retryUnreadable } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
+import { DeviceVerificationModal } from "@/components/DeviceVerificationModal";
 import { MessagesComp } from "@/components/MessagesComp";
 import { Avatar } from "@/components/ui/avatar";
 import { ShieldAlert, ShieldCheck } from "@/components/ui/icons";
-import { coalesce, initial } from "@/lib/utils";
+import { initial } from "@/lib/utils";
 import { MemberContext } from "@/session";
-
-const DeviceVerificationModal = lazy(() => import("@/components/DeviceVerificationModal"), {
-  export: "DeviceVerificationModal",
-});
 
 interface Security {
   devices: ChatDevices;
@@ -44,11 +33,14 @@ export function ChatInterface(props: { friend: Friend }) {
   let opening = false;
   let refreshAfterOpen = false;
   let trustRead = 0;
-  const memory = chatMemory;
+  const generation = chatGeneration;
   const contactId = props.friend.id;
   const accountId = member().id;
   const isCurrent = () =>
-    active && memory === chatMemory && props.friend.id === contactId && member().id === accountId;
+    active &&
+    generation === chatGeneration &&
+    props.friend.id === contactId &&
+    member().id === accountId;
 
   const applySecurity = (devices: ChatDevices | null, trust: TrustContext) =>
     setSecurity((current) => ({
@@ -57,13 +49,13 @@ export function ChatInterface(props: { friend: Friend }) {
       trust,
     }));
 
-  const readTrust = coalesce(async () => {
+  const refreshTrust = async () => {
     if (!isCurrent()) return;
     if (opening) {
       refreshAfterOpen = true;
       return;
     }
-    const read = trustRead;
+    const read = ++trustRead;
     try {
       const [devices, trust] = await Promise.all([
         deviceDirectory.get(contactId).catch(() => null),
@@ -73,10 +65,6 @@ export function ChatInterface(props: { friend: Friend }) {
     } catch {
       // Keep the last successful snapshot and retry when the next event arrives.
     }
-  });
-  const refreshTrust = () => {
-    trustRead += 1;
-    return readTrust();
   };
 
   // A sync can observe trust changes made in another tab.
@@ -147,12 +135,12 @@ export function ChatInterface(props: { friend: Friend }) {
     return null;
   });
 
-  const handleVerified = () => {
+  const handleVerified = async () => {
     if (!isCurrent()) return;
     setIsReviewing(false);
     // The modal has already committed the trust change before calling us.
-    void refreshTrust();
-    retryUnreadable();
+    await refreshTrust();
+    if (isCurrent()) retryUnreadable();
   };
 
   const openSecurity = async () => {
@@ -161,9 +149,9 @@ export function ChatInterface(props: { friend: Friend }) {
     trustRead += 1; // Any earlier background read must not overwrite this review.
     const securityRevision = chat.retries;
     setIsOpening(true);
-    void DeviceVerificationModal.preload().catch(() => undefined);
     try {
       const devices = await deviceDirectory.refresh(contactId);
+      if (!isCurrent()) return;
       const trust = await loadTrustContext();
       if (!isCurrent()) return;
       // Routine syncs queue a trailing refresh. Actual device/trust
@@ -197,7 +185,7 @@ export function ChatInterface(props: { friend: Friend }) {
             friend={props.friend}
             trust={trust()}
             onClose={() => setIsReviewing(false)}
-            onVerified={handleVerified}
+            onVerified={() => void handleVerified()}
             onOwnDeviceApproved={() => void refreshTrust()}
           />
         )}

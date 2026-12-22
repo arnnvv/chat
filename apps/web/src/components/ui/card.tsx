@@ -16,7 +16,7 @@ export const CardHeader = (props: DivProps) => (
 export const CardTitle = (props: Omit<ComponentProps<"h3">, "class"> & { class?: string }) => (
   <h3
     {...omit(props, "class")}
-    class={cn("font-semibold tracking-tight", props.class ?? "text-xl leading-tight")}
+    class={cn("text-xl leading-tight font-semibold tracking-tight", props.class)}
   />
 );
 

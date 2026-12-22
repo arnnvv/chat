@@ -38,7 +38,7 @@ function RecentChats() {
               href={`/dashboard/chat/${chatIdFor(member().id, friend().id)}`}
               class="relative flex items-center gap-3 py-3 pr-8 -outline-offset-2"
             >
-              <Avatar class="h-10 w-10" src={friend().picture || "/default-avatar.png"}>
+              <Avatar class="h-10 w-10" src={friend().picture || ""}>
                 {initial(friend())}
               </Avatar>
               <RecentChatPreview friend={friend()} />

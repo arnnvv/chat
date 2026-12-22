@@ -2,6 +2,7 @@ import { query } from "@solidjs/router";
 import { redirect } from "@solidjs/web";
 
 import { api } from "@/api";
+import { refreshFriends } from "@/chat";
 import { currentUser, refreshUser } from "@/session";
 
 export interface ActionResult {
@@ -101,7 +102,6 @@ export const addFriendAction = (form: FormData) =>
 
 async function answer(id: number, value: "accept" | "reject") {
   const result = await attempt(() => api.answerRequest(id, value));
-  const { refreshFriends } = await import("@/chat");
   await refreshFriends();
   return result.success ? { message: result.message } : { error: result.message };
 }

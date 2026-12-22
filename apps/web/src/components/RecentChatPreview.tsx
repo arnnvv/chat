@@ -1,7 +1,8 @@
-import type { Friend } from "@chat/core/types";
-import { createEffect, createMemo, createSignal, Match, Switch, useContext } from "solid-js";
+import { decryptConversationMessage } from "@chat/core/engine";
+import type { Friend, Message } from "@chat/core/types";
+import { createEffect, createSignal, Match, Switch, useContext } from "solid-js";
 
-import { chat, chatMemory } from "@/chat";
+import { chat, chatGeneration } from "@/chat";
 import { Lock } from "@/components/ui/icons";
 import { MemberContext } from "@/session";
 
@@ -9,33 +10,11 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
   const member = useContext(MemberContext);
   // undefined until it has been tried, null when it can't be read.
   const [preview, setPreview] = createSignal<string | null | undefined>(undefined);
+  let previous: Message | undefined;
 
-  const lastMessage = createMemo(
-    () => {
-      const message = props.friend.lastMessage;
-      return message && { ...message };
-    },
-    {
-      equals: (a, b) =>
-        a?.id === b?.id &&
-        a?.content === b?.content &&
-        a?.senderId === b?.senderId &&
-        a?.recipientId === b?.recipientId,
-    },
-  );
-
-  let attempted:
-    | {
-        message: NonNullable<ReturnType<typeof lastMessage>>;
-        contactId: number;
-        currentUserId: number;
-        memory: typeof chatMemory;
-      }
-    | undefined;
-  let failed = true;
   createEffect(
     () => ({
-      message: lastMessage(),
+      message: props.friend.lastMessage && { ...props.friend.lastMessage },
       contactId: props.friend.id,
       currentUserId: member().id,
       // Not before the first sync: this must not decrypt out of order.
@@ -44,27 +23,23 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
     }),
     ({ message, contactId, currentUserId, revision }) => {
       if (!message || revision === 0) return undefined;
-      const memory = chatMemory;
-      const sameAttempt =
-        attempted?.message === message &&
-        attempted.contactId === contactId &&
-        attempted.currentUserId === currentUserId &&
-        attempted.memory === memory;
-      if (sameAttempt && !failed) return undefined;
-      if (!sameAttempt) setPreview(undefined);
-      attempted = { message, contactId, currentUserId, memory };
-      failed = true;
+      if (
+        previous?.id !== message.id ||
+        previous.senderId !== message.senderId ||
+        previous.recipientId !== message.recipientId ||
+        previous.content !== message.content ||
+        previous.clientMessageId !== message.clientMessageId
+      )
+        setPreview(undefined);
+      previous = message;
+      const generation = chatGeneration;
       let cancelled = false;
-      memory.resolve([message], currentUserId, contactId).then(
-        ([outcome]) => {
-          if (!cancelled && memory === chatMemory) {
-            failed = !outcome?.ok;
-            if (outcome?.ok) setPreview(outcome.plaintext);
-            else setPreview(null);
-          }
+      decryptConversationMessage({ message, currentUserId, contactId }).then(
+        ({ plaintext }) => {
+          if (!cancelled && generation === chatGeneration) setPreview(plaintext);
         },
         () => {
-          if (!cancelled && memory === chatMemory) setPreview(null);
+          if (!cancelled && generation === chatGeneration) setPreview(null);
         },
       );
       return () => {

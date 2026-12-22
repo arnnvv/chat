@@ -2,7 +2,7 @@ import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, Show, useContext } from "solid-js";
 
-import { chat, clearUnseen, startChat } from "@/chat";
+import { chat, startChat } from "@/chat";
 import { DeviceSetupCheck } from "@/components/DeviceSetupCheck";
 import { FriendRequestSidebarOption } from "@/components/FriendRequestSidebarOption";
 import { SidebarChatList } from "@/components/SidebarChatList";
@@ -21,10 +21,6 @@ export function DashboardLayout(props: { children: JSX.Element }) {
   createEffect(userId, (id) => startChat(id));
 
   const location = useLocation();
-  createEffect(
-    () => location.pathname,
-    () => clearUnseen(),
-  );
   const view = createMemo(() =>
     location.pathname.startsWith("/dashboard/chat/")
       ? "chat"

@@ -18,7 +18,8 @@
     "clsx": "2.1.1",
     "pusher-js": "8.6.0",
     "solid-js": "2.0.4",
-    "solid-sonner": "1.0.0"
+    "solid-sonner": "1.0.0",
+    "tailwind-merge": "3.7.1"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "3.0.1",

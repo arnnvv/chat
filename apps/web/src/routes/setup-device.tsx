@@ -296,7 +296,7 @@ export function SetupDevicePage() {
         <Card class="w-full max-w-md px-2">
           <form onSubmit={handleSubmit}>
             <CardHeader>
-              <CardTitle class="flex items-center gap-2 text-xl leading-tight">
+              <CardTitle class="flex items-center gap-2">
                 <KeyRound class="h-5 w-5 text-muted-foreground" />
                 Secure Device Setup
               </CardTitle>

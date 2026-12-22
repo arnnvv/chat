@@ -1,4 +1,4 @@
-import { describeDecryptionFailure } from "@chat/core/engine";
+import { decryptConversationMessages, describeDecryptionFailure } from "@chat/core/engine";
 import { type OutboxRecord, sessionStore } from "@chat/core/session-store";
 import type { Friend, Message, SafeUser } from "@chat/core/types";
 import type { JSX } from "@solidjs/web";
@@ -7,12 +7,21 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { toast } from "solid-sonner";
 
 import { api } from "@/api";
-import { chat, chatMemory, onDelivery } from "@/chat";
-import type { ShownMessage as Shown } from "@/chat-memory";
+import { chat, chatGeneration, onDelivery } from "@/chat";
 import { Avatar } from "@/components/ui/avatar";
 import { Check, Loader2 } from "@/components/ui/icons";
-import { coalesce, initial } from "@/lib/utils";
+import { initial } from "@/lib/utils";
 import { createVirtualizer } from "@/lib/virtualizer";
+
+interface Shown {
+  key: string;
+  message: Message | null;
+  mine: boolean;
+  /** null until it has been decrypted. */
+  text: string | null;
+  time: number;
+  failed: boolean;
+}
 
 function formatTime(time: number) {
   const date = new Date(time);
@@ -31,14 +40,12 @@ function ChatMessage(props: {
   return (
     <div class={["chat-message", props.follows ? "pt-0.5" : "pt-3"]}>
       <div class={["flex items-end gap-2", { "flex-row-reverse": props.row.mine }]}>
-        <Show when={!props.follows} fallback={<span class="size-7 shrink-0" />}>
-          <Avatar
-            class="size-7 text-xs"
-            src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
-          >
-            {initial(props.row.mine ? props.sessionUser : props.friend)}
-          </Avatar>
-        </Show>
+        <Avatar
+          class={props.follows ? "invisible h-7 w-7 text-xs" : "h-7 w-7 text-xs"}
+          src={(props.row.mine ? props.sessionUser.picture : props.friend.picture) || ""}
+        >
+          {initial(props.row.mine ? props.sessionUser : props.friend)}
+        </Avatar>
         <div
           class={[
             "max-w-[min(36rem,80%)] min-w-0 rounded-lg px-3 py-1.5 text-message wrap-break-word",
@@ -77,59 +84,25 @@ function ChatMessage(props: {
 /** Keyed by what stays the same while a message goes from sending to sent. */
 const keyOf = (message: Message) => message.clientMessageId ?? String(message.id);
 
-/** Both inputs are chronological; overlapping deliveries replace only changed rows. */
-function merge(current: Shown[], next: Shown[], keys: Set<string>) {
-  let result = current;
-  const first = next[0]?.message?.id ?? 0;
-  const last = next.at(-1)?.message?.id ?? 0;
-  if (first > (current.at(-1)?.message?.id ?? 0)) {
-    for (const item of next) keys.add(item.key);
-    return [...current, ...next];
-  }
-  if (last < (current[0]?.message?.id ?? 0)) {
-    for (const item of next) keys.add(item.key);
-    return [...next, ...current];
-  }
+function merge(current: Shown[], next: Shown[]) {
+  const byId = new Map(current.map((item) => [item.message?.id, item]));
   for (const item of next) {
-    const id = item.message?.id ?? 0;
-    let low = 0;
-    let high = result.length;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if ((result[mid].message?.id ?? 0) < id) low = mid + 1;
-      else high = mid;
-    }
-    const previous = result[low];
-    if (previous?.message?.id === id) {
-      const sameMessage =
-        previous.message.senderId === item.message?.senderId &&
-        previous.message.recipientId === item.message?.recipientId &&
-        previous.message.content === item.message?.content;
+    if (item.failed || item.text === null) {
+      const previous = byId.get(item.message?.id);
       if (
-        sameMessage &&
-        (item.text === null || (item.failed && !previous.failed && previous.text !== null))
+        previous?.message &&
+        item.message &&
+        (item.text === null || (!previous.failed && previous.text !== null)) &&
+        previous.message.senderId === item.message.senderId &&
+        previous.message.recipientId === item.message.recipientId &&
+        previous.message.clientMessageId === item.message.clientMessageId &&
+        previous.message.content === item.message.content
       )
         continue;
-      if (
-        !sameMessage ||
-        previous.key !== item.key ||
-        previous.mine !== item.mine ||
-        previous.text !== item.text ||
-        previous.failed !== item.failed ||
-        previous.time !== item.time
-      ) {
-        if (result === current) result = current.slice();
-        keys.delete(previous.key);
-        keys.add(item.key);
-        result[low] = item;
-      }
-    } else {
-      if (result === current) result = current.slice();
-      keys.add(item.key);
-      result.splice(low, 0, item);
     }
+    byId.set(item.message?.id, item);
   }
-  return result;
+  return [...byId.values()].sort((a, b) => (a.message?.id ?? 0) - (b.message?.id ?? 0));
 }
 
 const fromOutbox = (record: OutboxRecord) => ({
@@ -166,29 +139,25 @@ function VirtualRow(props: {
 
 export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) => {
   let scroller!: HTMLDivElement;
-  const memory = chatMemory;
-  const conversationId = props.friend.id;
-  const cached = memory.history(conversationId);
+  const generation = chatGeneration;
   let active = true;
+  const isCurrent = () => active && generation === chatGeneration;
   const [items, setItems] = createSignal<Shown[]>([]);
-  const [earlyItems, setEarlyItems] = createSignal<Shown[]>(cached ?? []);
   const [pending, setPending] = createSignal<OutboxRecord[]>([]);
   const [hasMore, setHasMore] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
   /** What `items` is about to be: a signal reads as it was until it is flushed. */
   let loaded: Shown[] = [];
-  const sentKeys = new Set<string>();
   let atBottom = true;
-  let pageLoaded = false;
   let isFetching = false;
   /** Distance from the end, while older messages are added above. */
   let anchor: number | null = null;
 
   // One batch: stored text is read in one go, and anything new is saved together.
   const decrypt = async (messages: Message[], currentUserId: number, contactId: number) => {
-    const outcomes = await memory
-      .resolve(messages, currentUserId, contactId)
-      .catch((error: unknown) => messages.map(() => ({ ok: false as const, error })));
+    const outcomes = await decryptConversationMessages(
+      messages.map((message) => ({ message, currentUserId, contactId })),
+    ).catch((error: unknown) => messages.map(() => ({ ok: false as const, error })));
     return messages.map((message, index) => {
       const base = { key: keyOf(message), message, mine: message.senderId === currentUserId };
       const outcome = outcomes[index];
@@ -209,29 +178,24 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   };
 
   const commit = (next: Shown[]) => {
-    if (!active || memory !== chatMemory || !next.length) return;
-    loaded = merge(loaded, next, sentKeys);
+    if (!isCurrent() || !next.length) return;
+    loaded = merge(loaded, next);
     setItems(loaded);
   };
 
   let pendingRead = 0;
-  const readPending = coalesce(async () => {
-    const read = pendingRead;
-    if (!active || memory !== chatMemory) return;
+  const showPending = async (contactId: number) => {
+    if (!isCurrent()) return;
+    const read = ++pendingRead;
     const outbox = await sessionStore.listOutbox().catch(() => null);
-    if (active && memory === chatMemory && outbox && read === pendingRead) {
-      setPending(outbox.filter(({ input }) => input.receiverId === conversationId));
+    if (isCurrent() && outbox && read === pendingRead) {
+      setPending(outbox.filter(({ input }) => input.receiverId === contactId));
     }
-  });
-  const showPending = () => {
-    pendingRead += 1;
-    return readPending();
   };
 
   const ids = createMemo(() => ({ contactId: props.friend.id, userId: props.sessionUser.id }), {
     equals: (a, b) => a.contactId === b.contactId && a.userId === b.userId,
   });
-
   onSettled(() => () => {
     active = false;
   });
@@ -240,6 +204,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   let isLoaded = false;
   createEffect(ids, ({ contactId, userId }) =>
     onDelivery((messages, sent) => {
+      if (!isCurrent()) return;
       const theirs = messages.filter(
         ({ senderId, recipientId }) => senderId === contactId || recipientId === contactId,
       );
@@ -252,57 +217,37 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         if (theirs.length > 0) {
           commit(await decrypt(theirs, userId, contactId));
         }
-        if (active && memory === chatMemory) await showPending();
+        await showPending(contactId);
       })();
     }),
   );
 
-  // The friends response already includes the latest message. Show its stored
-  // text during initial sync without fetching a speculative history page.
-  onSettled(() => {
-    void showPending();
-    const last = props.friend.lastMessage;
-    if (cached || !last || chat.revision > 0) return;
-    const message = { ...last };
-    void memory
-      .readCached([message], props.sessionUser.id, conversationId)
-      .then(([outcome]) => {
-        if (!active || memory !== chatMemory || isLoaded || !outcome?.ok) return;
-        setEarlyItems([
-          {
-            key: keyOf(message),
-            message,
-            mine: message.senderId === props.sessionUser.id,
-            text: outcome.plaintext,
-            time: outcome.sentAt ?? Date.parse(message.createdAt),
-            failed: false,
-          },
-        ]);
-      })
-      .catch(() => undefined);
-  });
+  // The newest page, once: the first sync decrypts everything in order.
   createEffect(
-    () => chat.revision,
-    (revision) => {
-      if (revision === 0 || isLoaded) return;
+    () => ({ ...ids(), revision: chat.revision }),
+    ({ contactId, userId, revision }) => {
+      if (revision === 0 || isLoaded) {
+        return undefined;
+      }
       isLoaded = true;
-      void (async () => {
+      const load = async () => {
         try {
-          const page = await api.messages(conversationId);
-          if (!active || memory !== chatMemory) return;
-          const shown = await decrypt(page.messages, props.sessionUser.id, conversationId);
-          if (!active || memory !== chatMemory) return;
+          const page = await api.messages(contactId);
+          if (!isCurrent()) return;
+          const shown = await decrypt(page.messages, userId, contactId);
+          if (!isCurrent()) return;
           commit(shown);
-          memory.saveHistory(conversationId, shown);
-          setEarlyItems([]);
-          pageLoaded = true;
           setHasMore(page.hasMore);
         } catch {
+          // Tried again with the next change.
           isLoaded = false;
-        } finally {
-          if (active && memory === chatMemory) await showPending();
         }
-      })();
+        if (isCurrent()) {
+          await showPending(contactId);
+        }
+      };
+      void load();
+      return undefined;
     },
   );
 
@@ -320,7 +265,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
 
   const fetchPrevious = async () => {
     const oldest = loaded[0]?.message?.id;
-    if (isFetching || !pageLoaded || chat.revision === 0 || !hasMore() || !oldest) {
+    if (!isCurrent() || isFetching || !hasMore() || !oldest) {
       return;
     }
     const contactId = props.friend.id;
@@ -329,42 +274,31 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     setIsLoadingMore(true);
     try {
       const page = await api.messages(contactId, oldest);
+      if (!isCurrent()) return;
       const shown = await decrypt(page.messages, userId, contactId);
-      if (!active || memory !== chatMemory) return;
+      if (!isCurrent()) return;
       anchor = scroller.scrollHeight - scroller.scrollTop;
       commit(shown);
       setHasMore(page.hasMore);
     } catch {
-      toast.error("Failed to load older messages.");
+      if (isCurrent()) toast.error("Failed to load older messages.");
     } finally {
       isFetching = false;
       setIsLoadingMore(false);
     }
   };
 
-  const optimisticMessages = createMemo(
-    () => chat.pending.filter(({ contactId }) => contactId === conversationId),
-    {
-      equals: (previous, next) =>
-        previous.length === next.length && previous.every((item, i) => item.id === next[i].id),
-    },
-  );
   const rows = createMemo(() => {
-    const early = earlyItems();
-    const current = early.length
-      ? merge(early, items(), new Set(early.map((row) => row.key)))
-      : items();
-    const optimistic = optimisticMessages();
-    if (!optimistic.length && !pending().length) return current;
-    const seen = early.length ? new Set(current.map((row) => row.key)) : sentKeys;
+    const sent = new Set(items().map((item) => item.key));
+    const optimistic = chat.pending.filter(({ contactId }) => contactId === props.friend.id);
     const optimisticIds = new Set(optimistic.map(({ id }) => id));
     return [
-      ...current,
+      ...items(),
       ...pending()
-        .filter(({ id }) => !seen.has(id) && !optimisticIds.has(id))
+        .filter(({ id }) => !sent.has(id) && !optimisticIds.has(id))
         .map(fromOutbox),
       ...optimistic
-        .filter(({ id }) => !seen.has(id))
+        .filter(({ id }) => !sent.has(id))
         .map(({ id, text, time }) => ({
           key: id,
           message: null,
@@ -376,24 +310,14 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     ];
   });
 
-  // A pending message keeps its key when the server acknowledges it. Only
-  // change virtualizer options when the ordered keys actually change.
-  const rowKeys = createMemo<string[]>((previous) => {
-    const current = rows();
-    if (previous?.length === current.length && previous.every((key, i) => key === current[i].key)) {
-      return previous;
-    }
-    return current.map(({ key }) => key);
-  });
-
   const { virtual, measure } = createVirtualizer(() => {
-    const keys = rowKeys();
+    const current = rows();
     return {
-      count: keys.length,
+      count: current.length,
       getScrollElement: () => scroller,
       estimateSize: () => 48,
       overscan: 10,
-      getItemKey: (index) => keys[index],
+      getItemKey: (index) => current[index].key,
     };
   });
 

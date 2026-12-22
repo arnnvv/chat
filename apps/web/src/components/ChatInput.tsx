@@ -10,7 +10,6 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
   const [input, setInput] = createSignal("");
   const [pressed, setPressed] = createSignal(false);
   let queue: Promise<unknown> = Promise.resolve();
-  let sending: Promise<void> | undefined;
 
   // Brief press animation on the send button, so Enter gives the same feedback as a click.
   const flash = () => {
@@ -29,13 +28,11 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
     },
   );
 
-  // Native content sizing where supported; older browsers retain the resize behavior.
-  if (!CSS.supports("field-sizing", "content")) {
-    createEffect(input, () => {
-      textarea.style.height = "0";
-      textarea.style.height = `${textarea.scrollHeight}px`;
-    });
-  }
+  // As tall as its text.
+  createEffect(input, () => {
+    textarea.style.height = "0";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  });
 
   const sendMessage = async () => {
     const trimmed = textarea.value.trim();
@@ -58,11 +55,7 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
     try {
       await turn;
       // Stored on this device now. Sending it goes on in the background.
-      const flush = sendWaiting();
-      if (sending !== flush) {
-        sending = flush;
-        void flush.then(() => props.onSent());
-      }
+      void sendWaiting().then(() => props.onSent());
     } catch (e) {
       removePending(id);
       const errorMessage = e instanceof Error ? e.message : "An unknown error occurred.";
@@ -87,7 +80,7 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
           value={input()}
           onInput={(event) => setInput(event.currentTarget.value)}
           placeholder={`Message ${props.receiver.username}`}
-          class="block [field-sizing:content] max-h-40 min-h-8 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-base leading-6 placeholder:text-muted-foreground focus:outline-none md:text-message"
+          class="block max-h-40 min-h-8 min-w-0 flex-1 resize-none self-center bg-transparent py-1 text-base leading-6 placeholder:text-muted-foreground focus:outline-none md:text-message"
         />
         <button
           type="button"
