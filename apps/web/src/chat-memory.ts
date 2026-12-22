@@ -19,22 +19,48 @@ export interface ShownMessage {
 interface History {
   items: ShownMessage[];
   hasMore: boolean;
-  scrollTop: number | null;
 }
 
-function remember<K, V>(cache: Map<K, V>, key: K, value: V, limit: number) {
-  cache.delete(key);
-  cache.set(key, value);
-  if (cache.size > limit) {
-    const oldest = cache.keys().next();
-    if (!oldest.done) cache.delete(oldest.value);
-  }
+// Count UTF-16 storage conservatively, including a fixed allowance for row metadata.
+const CACHE_BYTES = 4 * 1024 * 1024;
+
+function messageBytes(message: Message | null, text: string | null) {
+  return (
+    256 +
+    2 *
+      ((message?.content.length ?? 0) +
+        (message?.clientMessageId?.length ?? 0) +
+        (message?.createdAt.length ?? 0) +
+        (text?.length ?? 0))
+  );
+}
+
+function boundedCache<K, V>(limit: number) {
+  const entries = new Map<K, { value: V; bytes: number }>();
+  let totalBytes = 0;
+
+  return {
+    get: (key: K) => entries.get(key)?.value,
+    set(key: K, value: V, bytes: number) {
+      totalBytes -= entries.get(key)?.bytes ?? 0;
+      entries.delete(key);
+      if (bytes > CACHE_BYTES) return;
+      while (entries.size >= limit || totalBytes + bytes > CACHE_BYTES) {
+        const oldest = entries.entries().next();
+        if (oldest.done) break;
+        totalBytes -= oldest.value[1].bytes;
+        entries.delete(oldest.value[0]);
+      }
+      entries.set(key, { value, bytes });
+      totalBytes += bytes;
+    },
+  };
 }
 
 /** One dashboard lifetime. In-flight work retains only its own account's memory. */
 export function createChatMemory() {
-  const resolved = new Map<number, { message: Message; outcome: Resolved }>();
-  const histories = new Map<number, History>();
+  const resolved = boundedCache<number, { message: Message; outcome: Resolved }>(1000);
+  const histories = boundedCache<number, History>(6);
 
   const find = (message: Message) => {
     const entry = resolved.get(message.id);
@@ -50,7 +76,13 @@ export function createChatMemory() {
   };
 
   const save = (message: Message, outcome: DecryptOutcome | undefined) => {
-    if (outcome?.ok) remember(resolved, message.id, { message: { ...message }, outcome }, 1000);
+    if (outcome?.ok) {
+      resolved.set(
+        message.id,
+        { message: { ...message }, outcome },
+        messageBytes(message, outcome.plaintext),
+      );
+    }
   };
 
   return {
@@ -85,12 +117,23 @@ export function createChatMemory() {
     },
     history: (contactId: number) => histories.get(contactId),
     saveHistory(contactId: number, history: History) {
-      const truncated = history.items.length > 500;
-      remember(
-        histories,
+      let start = history.items.length;
+      let bytes = 0;
+      while (start > Math.max(0, history.items.length - 500)) {
+        const row = history.items[start - 1];
+        const size = messageBytes(row.message, row.text);
+        if (bytes + size > CACHE_BYTES) break;
+        bytes += size;
+        start -= 1;
+      }
+      // Only retain a contiguous newest suffix, so pagination can recover older rows.
+      histories.set(
         contactId,
-        truncated ? { items: history.items.slice(-500), hasMore: true, scrollTop: null } : history,
-        6,
+        {
+          items: history.items.slice(start),
+          hasMore: history.hasMore || start > 0,
+        },
+        start === history.items.length ? CACHE_BYTES + 1 : bytes,
       );
     },
   };

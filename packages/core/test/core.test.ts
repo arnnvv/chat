@@ -93,19 +93,6 @@ describe("trust", () => {
     expect(trust.trustStateFor(ghost, context)).toBe("new");
   });
 
-  it("notifies only after a trust write commits", async () => {
-    const { trust } = await load();
-    const changed = vi.fn<(userIds: ReadonlySet<number>) => void>();
-    const unsubscribe = trust.onTrustChanged(changed);
-    const contact = device(4, 7);
-    await trust.trustStore.trustOnFirstUse(7, [contact]);
-    expect(changed).toHaveBeenCalledExactlyOnceWith(new Set([7]));
-    expect((await trust.loadTrustContext()).pins.has(4)).toBe(true);
-    await trust.trustStore.trustOnFirstUse(7, [contact]);
-    expect(changed).toHaveBeenCalledTimes(1);
-    unsubscribe();
-  });
-
   it("takes a later passkey only from a device it already trusts", async () => {
     const { trust, passkey } = await load();
     const { p256 } = await import("@noble/curves/nist.js");

@@ -165,12 +165,13 @@ export const Router = createRouter({
     {
       path: "/dashboard",
       component: (props: { children?: JSX.Element }) => {
-        void DashboardLayout.preload();
+        void DashboardLayout.preload().catch(() => undefined);
         const pathname = useLocation().pathname;
-        if (pathname.startsWith("/dashboard/chat/")) void ChatPage.preload();
-        else if (pathname === "/dashboard/add") void AddFriendPage.preload();
-        else if (pathname === "/dashboard/requests") void RequestsPage.preload();
-        else void RecentChatsPage.preload();
+        if (pathname.startsWith("/dashboard/chat/")) void ChatPage.preload().catch(() => undefined);
+        else if (pathname === "/dashboard/add") void AddFriendPage.preload().catch(() => undefined);
+        else if (pathname === "/dashboard/requests")
+          void RequestsPage.preload().catch(() => undefined);
+        else void RecentChatsPage.preload().catch(() => undefined);
         return (
           <Member>
             <DashboardLayout>{props.children}</DashboardLayout>

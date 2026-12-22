@@ -1,10 +1,5 @@
 import { deviceDirectory } from "@chat/core/engine";
-import {
-  loadTrustContext,
-  onTrustChanged,
-  type TrustContext,
-  trustStateFor,
-} from "@chat/core/trust-store";
+import { loadTrustContext, type TrustContext, trustStateFor } from "@chat/core/trust-store";
 import type { ChatDevices, Friend } from "@chat/core/types";
 import {
   createEffect,
@@ -15,6 +10,7 @@ import {
   Show,
   useContext,
 } from "solid-js";
+import { toast } from "solid-sonner";
 
 import { chat, retryUnreadable } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
@@ -43,6 +39,8 @@ export function ChatInterface(props: { friend: Friend }) {
     trust: null,
   });
   const [isReviewing, setIsReviewing] = createSignal(false);
+  const [isOpening, setIsOpening] = createSignal(false);
+  let active = true;
 
   let trustRead = 0;
   const refreshTrustOf = async (contactId: number, isFresh = false) => {
@@ -53,32 +51,30 @@ export function ChatInterface(props: { friend: Friend }) {
       ),
       loadTrustContext(),
     ]);
-    if (read !== trustRead) return;
+    if (!active || read !== trustRead || (isFresh && devices === null)) return false;
     setSecurity((current) => ({
       devices: devices ?? current.devices,
       devicesLoaded: current.devicesLoaded || devices !== null,
       trust,
     }));
+    if (isFresh) setIsReviewing(true);
+    return true;
   };
 
   const refreshTrust = () => refreshTrustOf(props.friend.id);
 
-  const synced = createMemo(() => chat.revision > 0);
-  // Pick up initially learned trust and announced device changes.
+  // A sync can observe trust changes made in another tab.
   createEffect(
-    () => ({ id: props.friend.id, synced: synced(), retries: chat.retries }),
+    () => ({ id: props.friend.id, revision: chat.revision, retries: chat.retries }),
     ({ id }) => {
       void refreshTrustOf(id);
     },
   );
   onSettled(() => {
-    const unsubscribe = onTrustChanged((ids) => {
-      if (ids.has(props.friend.id) || ids.has(member().id)) void refreshTrust();
-    });
     window.addEventListener("focus", refreshTrust);
     return () => {
       trustRead += 1;
-      unsubscribe();
+      active = false;
       window.removeEventListener("focus", refreshTrust);
     };
   });
@@ -144,9 +140,18 @@ export function ChatInterface(props: { friend: Friend }) {
 
   const openSecurity = async () => {
     // What is about to be compared or trusted must not be an earlier answer.
-    void DeviceVerificationModal.preload();
-    await refreshTrustOf(props.friend.id, true);
-    setIsReviewing(true);
+    if (isOpening()) return;
+    setIsOpening(true);
+    void DeviceVerificationModal.preload().catch(() => undefined);
+    try {
+      if (!(await refreshTrustOf(props.friend.id, true)) && active) {
+        toast.error("Security information changed or could not be loaded. Try again.");
+      }
+    } catch {
+      if (active) toast.error("Could not load security information. Try again.");
+    } finally {
+      if (active) setIsOpening(false);
+    }
   };
 
   return (
@@ -175,7 +180,7 @@ export function ChatInterface(props: { friend: Friend }) {
         <button
           type="button"
           onClick={openSecurity}
-          disabled={contactStates().length === 0}
+          disabled={isOpening() || contactStates().length === 0}
           class="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
         >
           <Show when={isVerified()} fallback={<ShieldAlert class="h-4 w-4" />}>
@@ -201,6 +206,7 @@ export function ChatInterface(props: { friend: Friend }) {
               <button
                 type="button"
                 onClick={openSecurity}
+                disabled={isOpening()}
                 class="ml-1 font-semibold underline underline-offset-2"
               >
                 Review

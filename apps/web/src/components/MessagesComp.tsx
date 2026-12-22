@@ -169,7 +169,6 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   const conversationId = props.friend.id;
   const cached = memory.history(conversationId);
   let active = true;
-  let restoreScroll = cached?.scrollTop ?? null;
   const [items, setItems] = createSignal<Shown[]>(cached?.items ?? []);
   const [pending, setPending] = createSignal<OutboxRecord[]>([]);
   const [hasMore, setHasMore] = createSignal(cached?.hasMore ?? false);
@@ -178,8 +177,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   let loaded: Shown[] = cached?.items ?? [];
   const sentKeys = new Set(loaded.map((item) => item.key));
   let more = cached?.hasMore ?? false;
-  let atBottom = restoreScroll === null;
-  let scrollTop = restoreScroll ?? 0;
+  let atBottom = true;
   let pageLoaded = false;
   let isFetching = false;
   /** Distance from the end, while older messages are added above. */
@@ -234,7 +232,6 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
       memory.saveHistory(conversationId, {
         items: loaded,
         hasMore: more,
-        scrollTop: atBottom ? null : scrollTop,
       });
     }
   });
@@ -309,7 +306,6 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
             loaded = loaded.filter((row) => (row.message?.id ?? 0) >= first);
             sentKeys.clear();
             for (const row of loaded) sentKeys.add(row.key);
-            restoreScroll = null;
             atBottom = true;
           }
           commit(shown);
@@ -405,10 +401,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   // Also runs as rows are measured, which changes the total height.
   const totalSize = createMemo(() => virtual().totalSize);
   createEffect(totalSize, () => {
-    if (restoreScroll !== null && totalSize() > 0) {
-      scroller.scrollTop = restoreScroll;
-      restoreScroll = null;
-    } else if (anchor !== null) {
+    if (anchor !== null) {
       scroller.scrollTop = scroller.scrollHeight - anchor;
       anchor = null;
     } else if (atBottom) {
@@ -422,8 +415,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
       id="messages"
       class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-3 [overflow-anchor:none] md:px-6"
       onScroll={() => {
-        scrollTop = scroller.scrollTop;
-        atBottom = scroller.scrollHeight - scrollTop - scroller.clientHeight < 40;
+        atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
         if (scroller.scrollTop < 200) {
           void fetchPrevious();
         }
