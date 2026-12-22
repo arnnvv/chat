@@ -85,6 +85,13 @@ export interface SendMessageInput {
   payload: RatchetMessagePayload;
 }
 
+export const SEND_BATCH_LIMIT = 8;
+export const SEND_BATCH_BYTES = 2 * 1024 * 1024;
+
+export type SendMessageResult =
+  | { message: Message }
+  | { error: string; status: 400 | 403 | 413 | 429 | 502 };
+
 export interface ChatDevices {
   own: PublicDeviceInfo[];
   contact: PublicDeviceInfo[];
@@ -98,6 +105,7 @@ export interface ChatTransport {
   addOneTimePreKeys(deviceId: number, keys: OneTimePreKeyInput[]): Promise<void>;
   rotateSignedPreKey(deviceId: number, key: SignedPreKeyInput): Promise<void>;
   sendMessage(input: SendMessageInput): Promise<Message>;
+  sendMessages?(inputs: SendMessageInput[]): Promise<SendMessageResult[]>;
   /** Leaves out what `exceptDevice` sent, but counts it towards `cursor`. */
   syncMessages(
     after: number,

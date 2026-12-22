@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { createServer } from "@/test/harness";
+import { APP, createServer } from "@/test/harness";
 
 let s: Awaited<ReturnType<typeof createServer>>;
 type Member = Awaited<ReturnType<typeof s.member>>;
@@ -24,10 +24,11 @@ async function client(member: Member, { duplicatePreKey = false } = {}) {
   const { encodeBase64 } = await import("@chat/core/encoding");
   await getCryptoDB();
 
-  const net = { down: false, dropReply: false, calls: [] as string[] };
+  const net = { down: false, dropReply: false, noBatch: false, calls: [] as string[] };
   const call = async (method: string, path: string, data?: unknown) => {
     net.calls.push(`${method} ${path}`);
     if (net.down) throw new ApiError(0, "offline");
+    if (net.noBatch && path === "/messages/batch") throw new ApiError(404, "Not found.");
     const r = await member.call(method, path, data);
     if (net.dropReply) throw new ApiError(0, "reply lost");
     if (r.status >= 400) throw new ApiError(r.status, r.data.error);
@@ -40,6 +41,7 @@ async function client(member: Member, { duplicatePreKey = false } = {}) {
     addOneTimePreKeys: (id, keys) => call("POST", `/devices/${id}/one-time-keys`, { keys }),
     rotateSignedPreKey: (id, key) => call("POST", `/devices/${id}/signed-pre-key`, key),
     sendMessage: (input) => call("POST", "/messages", input),
+    sendMessages: (inputs) => call("POST", "/messages/batch", { messages: inputs }),
     syncMessages: (after, except) =>
       call("GET", `/messages/sync?after=${after}${except ? `&except=${except}` : ""}`),
   });
@@ -85,6 +87,7 @@ async function client(member: Member, { duplicatePreKey = false } = {}) {
     net,
     engine,
     sessionStore,
+    getCryptoDB,
     trustStore,
     loadTrustContext,
     deviceId,
@@ -213,6 +216,189 @@ it("keeps a message through an outage and sends it once", async () => {
   expect(await B.read(a)).toEqual(["first", "kept"]);
   expect(await A.read(b)).toEqual(["first", "kept"]);
   expect(await A.sessionStore.listOutbox()).toHaveLength(0);
+});
+
+it("sends a burst in one request and three database queries, with individual realtime events", async () => {
+  const { a, b, A, B } = await pair();
+  const expected = Array.from({ length: 8 }, (_, i) => `burst-${i}`);
+  for (const body of expected) await A.queue(b, body);
+  A.net.calls.length = 0;
+  s.events.length = 0;
+  const queries = vi.spyOn(s.services, "db");
+  const publish = vi.spyOn(s.services, "publishBatch");
+  const sent = await A.flush();
+  expect(sent.sent.map(({ record }) => record.plaintext)).toEqual(expected);
+  expect(A.net.calls).toEqual(["POST /messages/batch"]);
+  expect(queries).toHaveBeenCalledTimes(3);
+  expect(publish).toHaveBeenCalledTimes(2);
+  queries.mockRestore();
+  publish.mockRestore();
+  expect(s.events.filter(({ event }) => event === "message")).toHaveLength(16);
+  await B.sync();
+  expect(await B.read(a)).toEqual(expected);
+});
+
+it("retries a lost burst reply without storing or notifying twice", async () => {
+  const { a, b, A, B } = await pair();
+  const expected = ["one", "two", "three"];
+  for (const body of expected) await A.queue(b, body);
+  s.events.length = 0;
+  A.net.dropReply = true;
+  expect((await A.flush()).sent).toHaveLength(0);
+  expect(await A.sessionStore.listOutbox()).toHaveLength(3);
+  A.net.dropReply = false;
+  expect((await A.flush()).sent).toHaveLength(3);
+  expect(await A.sessionStore.listOutbox()).toHaveLength(0);
+  expect(s.events.filter(({ event }) => event === "message")).toHaveLength(6);
+  await B.sync();
+  expect(await B.read(a)).toEqual(expected);
+});
+
+it.each([false, true])(
+  "keeps the unsent suffix and clears its echo markers (old API: %s)",
+  async (noBatch) => {
+    const { a, b, A, B } = await pair();
+    A.net.noBatch = noBatch;
+    const records = [];
+    for (const body of ["one", "two", "three"]) records.push(await A.queue(b, body));
+    await s.pg.query(
+      "INSERT INTO chat_rate_limits (key, count, reset_at) VALUES ($1, 119, now() + interval '60 seconds')",
+      [`send:${a.user.id}`],
+    );
+    const markers = new Set<string>();
+    const sent = await A.flush(
+      (id) => markers.add(id),
+      undefined,
+      (id) => markers.delete(id),
+    );
+    expect(sent.sent.map(({ record }) => record.plaintext)).toEqual(["one"]);
+    expect([...markers]).toEqual([records[0].id]);
+    expect((await A.sessionStore.listOutbox()).map(({ plaintext }) => plaintext)).toEqual([
+      "two",
+      "three",
+    ]);
+    await s.pg.query("DELETE FROM chat_rate_limits");
+    expect((await A.flush()).sent).toHaveLength(2);
+    await B.sync();
+    expect(await B.read(a)).toEqual(["one", "two", "three"]);
+  },
+);
+
+it("rejects an unauthorized recipient inside a batch without dropping its valid neighbors", async () => {
+  const { a, b, A, B } = await pair();
+  const first = await A.queue(b, "first");
+  const bad = await A.queue(b, "not authorized");
+  const last = await A.queue(b, "last");
+  const rejected = {
+    ...bad.input,
+    payload: {
+      ...bad.input.payload,
+      recipients: { 999999: Object.values(bad.input.payload.recipients)[0] },
+    },
+  };
+  const reply = await a.post("/messages/batch", { messages: [first.input, rejected, last.input] });
+  expect(reply.status).toBe(200);
+  expect(reply.data[0].message.clientMessageId).toBe(first.id);
+  expect(reply.data[1]).toMatchObject({ status: 400 });
+  expect(reply.data[2].message.clientMessageId).toBe(last.id);
+  await B.sync();
+  expect(await B.read(a)).toEqual(["first", "last"]);
+});
+
+it("checks quota and duplicate ids before inspecting a deeply nested payload", async () => {
+  const { a, b, A } = await pair();
+  const record = await A.queue(b, "original");
+  expect((await A.flush()).sent).toHaveLength(1);
+  const payload =
+    JSON.stringify(record.input.payload).slice(0, -1) +
+    ',"extra":' +
+    "[".repeat(20000) +
+    "0" +
+    "]".repeat(20000) +
+    "}";
+  const request = (clientMessageId: string) =>
+    s.app.request("https://api.example.com/messages", {
+      method: "POST",
+      headers: {
+        origin: APP,
+        cookie: [...a.jar].map(([k, v]) => `${k}=${v}`).join("; "),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ...record.input, clientMessageId, payload: null }).replace(
+        '"payload":null',
+        '"payload":' + payload,
+      ),
+    });
+  const duplicate = await request(record.id);
+  expect(duplicate.status).toBe(200);
+  expect((await duplicate.json()).clientMessageId).toBe(record.id);
+  await s.pg.query("UPDATE chat_rate_limits SET count = 120 WHERE key = $1", [`send:${a.user.id}`]);
+  const limited = await request(crypto.randomUUID());
+  expect(limited.status).toBe(429);
+});
+
+it("waits for every realtime batch even when another batch fails", async () => {
+  const { a, b, A } = await pair();
+  const records = [];
+  for (let i = 0; i < 8; i++) records.push(await A.queue(b, `notify-${i}`));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let start!: () => void;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const publish = vi.spyOn(s.services, "publishBatch");
+  publish.mockRejectedValueOnce(new Error("fixture notification failure"));
+  publish.mockImplementationOnce(async () => {
+    start();
+    await gate;
+  });
+  const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  let finished = false;
+  const request = a
+    .post("/messages/batch", { messages: records.map(({ input }) => input) })
+    .then((reply) => {
+      finished = true;
+      return reply;
+    });
+  try {
+    await started;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(finished).toBe(false);
+  } finally {
+    release();
+    try {
+      await request;
+    } finally {
+      errorLog.mockRestore();
+      publish.mockRestore();
+    }
+  }
+  const reply = await request;
+  expect(reply.status).toBe(200);
+  expect(reply.data).toHaveLength(8);
+});
+
+it("still encrypts for a healthy contact device if another session is corrupt", async () => {
+  const { a, b, A, B } = await pair();
+  const second = await client(b);
+  const first = await A.queue(b, "first");
+  expect(Object.keys(first.input.payload.recipients)).toContain(String(second.deviceId));
+  await A.flush();
+  const db = await A.getCryptoDB();
+  const tx = db.transaction("ratchet-sessions", "readwrite");
+  tx.objectStore("ratchet-sessions").put({ remoteDeviceId: second.deviceId, sessions: [{}] });
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  const next = await A.queue(b, "second");
+  expect(Object.keys(next.input.payload.recipients)).toEqual([String(B.deviceId)]);
+  await A.flush();
+  await B.sync();
+  expect(await B.read(a)).toEqual(["first", "second"]);
 });
 
 it("does not skip past messages when the connection drops mid-sync", async () => {

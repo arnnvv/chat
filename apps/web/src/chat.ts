@@ -248,6 +248,9 @@ async function flush() {
       deliver([message], record);
       removePending(record.id);
     },
+    (clientMessageId) => {
+      if (memory === chatMemory) sentHere.delete(clientMessageId);
+    },
   );
   if (memory !== chatMemory) return;
   for (const { record, reason } of rejected) {

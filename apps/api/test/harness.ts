@@ -43,6 +43,9 @@ export async function createServer() {
     publish: async (channels, event, data) => {
       for (const channel of channels) events.push({ channel, event, data });
     },
+    publishBatch: async (batch) => {
+      for (const { channel, name, data } of batch) events.push({ channel, event: name, data });
+    },
     authorizeChannel: (_socket, channel) => ({ auth: channel }),
     uploadImage: async () => "https://x.ufs.sh/f/1",
     isPasswordBreached: async (password) => password === "password123",

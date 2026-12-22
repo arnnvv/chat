@@ -1,4 +1,9 @@
-import type { SendMessageInput } from "@chat/core/types";
+import {
+  SEND_BATCH_LIMIT,
+  type Message,
+  type SendMessageInput,
+  type SendMessageResult,
+} from "@chat/core/types";
 import {
   isRatchetMessagePayload,
   isRatchetRecipientPayload,
@@ -6,9 +11,10 @@ import {
 } from "@chat/core/wire-format";
 import { Hono } from "hono";
 
+import type { Services } from "@/context";
 import type { MessageRow } from "@/db/rows";
 import { areFriends, notify, toMessage } from "@/friends";
-import { body, type Env, fail, id, limit, requireVerified } from "@/http";
+import { body, type Env, fail, id, requireVerified } from "@/http";
 
 const PAGE = 50;
 const SYNC_PAGE = 100;
@@ -17,73 +23,258 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const messageRoutes = new Hono<Env>();
 
-messageRoutes.post("/messages", requireVerified, async (c) => {
-  const services = c.get("services");
-  const { db } = services;
-  const me = c.get("user").id;
-  const input = (await body(c)) as Partial<SendMessageInput>;
+type SendFailure = Extract<SendMessageResult, { error: string }>;
+
+function messageHeader(input: Partial<SendMessageInput>, ordinal: number) {
   const senderDeviceId = id(input.senderDeviceId);
   const receiverId = id(input.receiverId);
-  const { clientMessageId, payload } = input;
+  const { clientMessageId } = input;
   if (typeof clientMessageId !== "string" || !UUID.test(clientMessageId)) {
     fail(400, "Invalid message id.");
   }
-  await limit(services, `send:${me}`, 120, 60);
-
-  const alreadySent = async () => {
-    const [row] = await db<MessageRow>`
-      SELECT * FROM chat_messages
-      WHERE sender_id = ${me} AND client_message_id = ${clientMessageId}
-    `;
-    return row;
+  return {
+    ordinal,
+    client_id: clientMessageId,
+    sender_device_id: senderDeviceId,
+    receiver_id: receiverId,
   };
-  // Before any other check: a retry must succeed even if, say, a device has
-  // been removed since the first attempt was stored.
-  const earlier = await alreadySent();
-  if (earlier) {
-    return c.json(toMessage(earlier));
-  }
+}
 
+function prepareMessage(header: ReturnType<typeof messageHeader>, payload: unknown) {
+  let content: string | null = null;
+  let targets: number[] = [];
+  let error: SendFailure | null = null;
   if (
     !isRatchetMessagePayload(payload) ||
     !Object.values(payload.recipients).every(isRatchetRecipientPayload) ||
-    payload.senderDeviceId !== senderDeviceId
+    payload.senderDeviceId !== header.sender_device_id
   ) {
-    fail(400, "Only end-to-end encrypted messages are accepted.");
+    error = { status: 400, error: "Only end-to-end encrypted messages are accepted." };
+  } else {
+    try {
+      content = JSON.stringify(payload);
+    } catch {
+      error = { status: 400, error: "Invalid message payload." };
+    }
+    if (content === null) {
+      return { ...header, content, targets, error };
+    }
+    if (content.length > MAX_PAYLOAD) {
+      error = { status: 413, error: "Message is too large." };
+    } else {
+      targets = Object.keys(payload.recipients).map(Number);
+      if (
+        targets.some((target) => !Number.isInteger(target) || target <= 0 || target > 0x7fffffff)
+      ) {
+        targets = [];
+      }
+    }
   }
-  const content = JSON.stringify(payload);
-  if (content.length > MAX_PAYLOAD) {
-    fail(413, "Message is too large.");
-  }
-  if (!(await areFriends(services, me, receiverId))) {
-    fail(403, "You can only message accepted contacts.");
-  }
+  return {
+    ...header,
+    content: error ? null : content,
+    targets,
+    error,
+  };
+}
 
-  const allowed = await db<{ id: number; user_id: number }>`
-    SELECT id, user_id FROM chat_devices WHERE user_id IN (${me}, ${receiverId})
+type SerializedMessage = Omit<MessageRow, "created_at"> & { created_at: string };
+
+type SendRow = {
+  ordinal: number;
+  friends: boolean;
+  registered: boolean;
+  valid_targets: boolean;
+  inserted: boolean;
+  message: SerializedMessage | null;
+};
+
+const receivedMessage = (row: SerializedMessage) =>
+  toMessage({ ...row, created_at: new Date(row.created_at) });
+
+/** Reserve quota and recognize retries before inspecting encrypted payloads.
+ * Authorization and ordered insertion take one more round trip for new rows. */
+async function sendMessages(services: Services, me: number, inputs: Partial<SendMessageInput>[]) {
+  const headers = inputs.map((input, i) => messageHeader(input, i + 1));
+  if (new Set(headers.map(({ client_id }) => client_id)).size !== headers.length) {
+    fail(400, "Duplicate message id.");
+  }
+  const { db } = services;
+  const gates = await db<{
+    ordinal: number;
+    under_limit: boolean;
+    message: SerializedMessage | null;
+  }>`
+    WITH rate AS (
+      INSERT INTO chat_rate_limits AS used (key, count, reset_at)
+      VALUES (${`send:${me}`}, ${headers.length}, now() + interval '60 seconds')
+      ON CONFLICT (key) DO UPDATE SET
+        count = CASE WHEN used.reset_at <= now() THEN excluded.count ELSE used.count + excluded.count END,
+        reset_at = CASE WHEN used.reset_at <= now() THEN excluded.reset_at ELSE used.reset_at END
+      RETURNING count
+    )
+    SELECT r.ordinal::integer AS ordinal,
+      rate.count - ${headers.length} + r.ordinal <= 120 AS under_limit,
+      row_to_json(e) AS message
+    FROM unnest(${headers.map(({ client_id }) => client_id)}::text[]) WITH ORDINALITY AS r(client_id, ordinal)
+    CROSS JOIN rate
+    LEFT JOIN chat_messages e ON e.sender_id = ${me} AND e.client_message_id = r.client_id
+      AND rate.count - ${headers.length} + r.ordinal <= 120
+    ORDER BY r.ordinal
   `;
-  if (!allowed.some((d) => d.id === senderDeviceId && d.user_id === me)) {
-    fail(403, "This device is no longer registered.");
-  }
-  const targets = Object.keys(payload.recipients).map(Number);
-  const known = new Map(allowed.map((device) => [device.id, device.user_id]));
-  if (targets.length === 0 || targets.some((target) => !known.has(target))) {
-    fail(400, "A device was removed while sending. Please send again.");
+  const results: (SendMessageResult | undefined)[] = Array.from({ length: headers.length });
+  const prepared: ReturnType<typeof prepareMessage>[] = [];
+  for (const gate of gates) {
+    const index = gate.ordinal - 1;
+    if (!gate.under_limit) results[index] = { status: 429, error: "Too many requests" };
+    else if (gate.message) results[index] = { message: receivedMessage(gate.message) };
+    else prepared.push(prepareMessage(headers[index], inputs[index].payload));
   }
 
-  const [inserted] = await db<MessageRow>`
-    INSERT INTO chat_messages
-      (sender_id, recipient_id, content, protocol_version, client_message_id, created_at)
-    VALUES (${me}, ${receiverId}, ${content}, 2, ${clientMessageId}, ${new Date()})
-    ON CONFLICT (sender_id, client_message_id) DO NOTHING
-    RETURNING *
+  if (prepared.length === 0)
+    return results.map(
+      (result) =>
+        result ?? { status: 502 as const, error: "Could not confirm message. Try again." },
+    );
+  const rows = await db<SendRow>`
+    WITH requested AS (
+      SELECT * FROM jsonb_to_recordset(${JSON.stringify(prepared)}::jsonb)
+        AS r(ordinal integer, client_id text, sender_device_id integer,
+          receiver_id integer, content text, targets integer[])
+    ), checks AS (
+      SELECT r.*,
+        EXISTS (
+          SELECT 1 FROM chat_friend_requests
+          WHERE status = 'accepted'
+            AND ((requester_id = ${me} AND recipient_id = r.receiver_id)
+              OR (requester_id = r.receiver_id AND recipient_id = ${me}))
+        ) AS friends,
+        EXISTS (
+          SELECT 1 FROM chat_devices WHERE id = r.sender_device_id AND user_id = ${me}
+        ) AS registered,
+        cardinality(r.targets) > 0 AND NOT EXISTS (
+          SELECT 1 FROM unnest(r.targets) AS target(id)
+          WHERE NOT EXISTS (
+            SELECT 1 FROM chat_devices
+            WHERE id = target.id AND user_id IN (${me}, r.receiver_id)
+          )
+        ) AS valid_targets
+      FROM requested r
+    ), inserted AS (
+      INSERT INTO chat_messages
+        (sender_id, recipient_id, content, protocol_version, client_message_id, created_at)
+      SELECT ${me}, receiver_id, content, 2, client_id, now()
+      FROM checks c
+      WHERE content IS NOT NULL AND friends AND registered AND valid_targets
+        AND NOT EXISTS (
+          SELECT 1 FROM chat_messages WHERE sender_id = ${me} AND client_message_id = c.client_id
+        )
+      ORDER BY ordinal
+      ON CONFLICT (sender_id, client_message_id) DO NOTHING
+      RETURNING *
+    )
+    SELECT c.ordinal, c.friends, c.registered, c.valid_targets,
+      i.id IS NOT NULL AS inserted,
+      COALESCE(row_to_json(e), row_to_json(i)) AS message
+    FROM checks c
+    LEFT JOIN chat_messages e ON e.sender_id = ${me} AND e.client_message_id = c.client_id
+    LEFT JOIN inserted i ON i.client_message_id = c.client_id
+    ORDER BY c.ordinal
   `;
-  const row = inserted ?? (await alreadySent());
 
-  // Ids only: ciphertext for many devices would exceed Pusher's event limit.
-  const event = { id: row.id, senderId: me, recipientId: receiverId, clientMessageId };
-  await notify(services, [me, receiverId], "message", event);
-  return c.json(toMessage(row));
+  const notifications: Message[] = [];
+  for (const row of rows) {
+    const index = row.ordinal - 1;
+    const input = prepared.find((item) => item.ordinal === row.ordinal)!;
+    if (row.message) {
+      const message = receivedMessage(row.message);
+      results[index] = { message };
+      if (row.inserted) notifications.push(message);
+    } else if (input.error) {
+      results[index] = input.error;
+    } else if (!row.friends) {
+      results[index] = { status: 403, error: "You can only message accepted contacts." };
+    } else if (!row.registered) {
+      results[index] = { status: 403, error: "This device is no longer registered." };
+    } else if (!row.valid_targets) {
+      results[index] = {
+        status: 400,
+        error: "A device was removed while sending. Please send again.",
+      };
+    } else {
+      // A concurrent retry can win the unique constraint after this statement's
+      // snapshot. Read its committed row, rather than rejecting the ciphertext.
+      const [earlier] = await db<MessageRow>`
+        SELECT * FROM chat_messages WHERE sender_id = ${me} AND client_message_id = ${input.client_id}
+      `;
+      results[index] = earlier
+        ? { message: toMessage(earlier) }
+        : { status: 502, error: "Could not confirm message. Try again." };
+    }
+  }
+  await notifySent(services, notifications);
+  return results.map(
+    (result) => result ?? { status: 502 as const, error: "Could not confirm message. Try again." },
+  );
+}
+
+/** Keep individual message events, but send a burst in as few Pusher calls as possible. */
+async function notifySent(services: Services, messages: Message[]) {
+  const data = ({ id: messageId, senderId, recipientId, clientMessageId }: Message) => ({
+    id: messageId,
+    senderId,
+    recipientId,
+    clientMessageId,
+  });
+  if (messages.length === 0) return;
+  if (messages.length === 1) {
+    const message = messages[0];
+    await notify(services, [message.senderId, message.recipientId], "message", data(message));
+    return;
+  }
+  const events = messages.flatMap((message) =>
+    [...new Set([message.senderId, message.recipientId])].map((userId) => ({
+      channel: `private-user__${userId}`,
+      name: "message",
+      data: data(message),
+    })),
+  );
+  const published = await Promise.allSettled(
+    Array.from({ length: Math.ceil(events.length / 10) }, (_, i) =>
+      services.publishBatch(events.slice(i * 10, (i + 1) * 10)),
+    ),
+  );
+  for (const result of published) {
+    if (result.status === "rejected") console.error("Realtime:", result.reason);
+  }
+}
+
+messageRoutes.post("/messages", requireVerified, async (c) => {
+  const input = (await body(c)) as Partial<SendMessageInput>;
+  const [result] = await sendMessages(c.get("services"), c.get("user").id, [input]);
+  if ("error" in result) fail(result.status, result.error);
+  return c.json(result.message);
+});
+
+messageRoutes.post("/messages/batch", requireVerified, async (c) => {
+  const input = await body(c);
+  if (
+    !Array.isArray(input.messages) ||
+    !input.messages.length ||
+    input.messages.length > SEND_BATCH_LIMIT ||
+    input.messages.some(
+      (message: unknown) => !message || typeof message !== "object" || Array.isArray(message),
+    )
+  ) {
+    fail(400, "Invalid message batch.");
+  }
+  return c.json(
+    await sendMessages(
+      c.get("services"),
+      c.get("user").id,
+      input.messages as Partial<SendMessageInput>[],
+    ),
+  );
 });
 
 messageRoutes.get("/messages", requireVerified, async (c) => {

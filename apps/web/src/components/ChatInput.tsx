@@ -10,6 +10,7 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
   const [input, setInput] = createSignal("");
   const [pressed, setPressed] = createSignal(false);
   let queue: Promise<unknown> = Promise.resolve();
+  let sending: Promise<void> | undefined;
 
   // Brief press animation on the send button, so Enter gives the same feedback as a click.
   const flash = () => {
@@ -57,7 +58,11 @@ export const ChatInput = (props: { onSent: () => void; receiver: Friend; session
     try {
       await turn;
       // Stored on this device now. Sending it goes on in the background.
-      void sendWaiting().then(() => props.onSent());
+      const flush = sendWaiting();
+      if (sending !== flush) {
+        sending = flush;
+        void flush.then(() => props.onSent());
+      }
     } catch (e) {
       removePending(id);
       const errorMessage = e instanceof Error ? e.message : "An unknown error occurred.";
