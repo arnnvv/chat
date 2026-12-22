@@ -78,8 +78,6 @@ const sentHere = new Set<string>();
 let cursor: number | undefined;
 /** Whether the next sync should also look a little further back. */
 let lookBack = true;
-/** Initial or failed synchronizations still need a full attempt, even without an announcement. */
-let syncRequired = true;
 
 export function addPending(message: PendingMessage) {
   setState((draft) => {
@@ -256,10 +254,9 @@ export const sendWaiting = coalesce(async () => {
 });
 
 export const sync = coalesce(async () => {
-  if (!ready) return;
-  // A trailing call may already have been satisfied by the preceding fetch.
-  const shouldFetch = syncRequired || lookBack || announced.size > 0;
-  syncRequired = false;
+  if (!ready) {
+    return;
+  }
   const memory = chatMemory;
   const account = userId;
   const overlap = lookBack;
@@ -270,8 +267,6 @@ export const sync = coalesce(async () => {
   try {
     await flush();
     if (memory !== chatMemory) return;
-    // Keep the opportunistic outbox drain, even when no receive work remains.
-    if (!shouldFetch && !syncRequired && !lookBack && announced.size === 0) return;
     const result = await syncMessages(account, {
       after: cursor,
       overlap,
@@ -295,7 +290,6 @@ export const sync = coalesce(async () => {
     }
   } catch (error) {
     if (memory !== chatMemory) return;
-    syncRequired = true;
     lookBack ||= overlap;
     if (!(error instanceof ApiError)) {
       console.error("Sync:", error);
@@ -329,7 +323,6 @@ function catchUp() {
 /** Called once this browser is known to hold this account's keys. */
 export function deviceReady() {
   ready = true;
-  syncRequired = true;
   void sync();
 }
 
@@ -388,7 +381,6 @@ export function startChat(id: number) {
   sentHere.clear();
   cursor = undefined;
   lookBack = true;
-  syncRequired = true;
   deviceDirectory.forget();
   setState(initial);
 
