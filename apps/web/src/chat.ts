@@ -24,6 +24,7 @@ import { toast } from "solid-sonner";
 import { API_ORIGIN, api, transport } from "@/api";
 import { createChatMemory } from "@/chat-memory";
 import { CustomToast } from "@/components/CustomToast";
+import { coalesce } from "@/lib/utils";
 
 export interface PendingMessage {
   id: string;
@@ -167,28 +168,6 @@ export function takeReturned(contactId: number) {
     delete draft.returned[contactId];
   });
   return text;
-}
-
-/** Runs `task` again afterwards if it was asked for while already running. */
-function coalesce(task: () => Promise<void>) {
-  let running: Promise<void> | null = null;
-  let again = false;
-  const run = () => {
-    if (running) {
-      again = true;
-      return running;
-    }
-    running = (async () => {
-      do {
-        again = false;
-        await task();
-      } while (again);
-    })().finally(() => {
-      running = null;
-    });
-    return running;
-  };
-  return run;
 }
 
 export const refreshFriends = coalesce(async () => {

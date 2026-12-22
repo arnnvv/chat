@@ -11,7 +11,7 @@ import { chat, chatMemory, onDelivery } from "@/chat";
 import type { ShownMessage as Shown } from "@/chat-memory";
 import { Avatar } from "@/components/ui/avatar";
 import { Check, Loader2 } from "@/components/ui/icons";
-import { initial } from "@/lib/utils";
+import { coalesce, initial } from "@/lib/utils";
 import { createVirtualizer } from "@/lib/virtualizer";
 
 function formatTime(time: number) {
@@ -215,12 +215,17 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   };
 
   let pendingRead = 0;
-  const showPending = async (contactId: number) => {
-    const read = ++pendingRead;
+  const readPending = coalesce(async () => {
+    const read = pendingRead;
+    if (!active || memory !== chatMemory) return;
     const outbox = await sessionStore.listOutbox().catch(() => null);
-    if (active && outbox && read === pendingRead) {
-      setPending(outbox.filter(({ input }) => input.receiverId === contactId));
+    if (active && memory === chatMemory && outbox && read === pendingRead) {
+      setPending(outbox.filter(({ input }) => input.receiverId === conversationId));
     }
+  });
+  const showPending = () => {
+    pendingRead += 1;
+    return readPending();
   };
 
   const ids = createMemo(() => ({ contactId: props.friend.id, userId: props.sessionUser.id }), {
@@ -247,7 +252,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         if (theirs.length > 0) {
           commit(await decrypt(theirs, userId, contactId));
         }
-        if (active && memory === chatMemory) await showPending(contactId);
+        if (active && memory === chatMemory) await showPending();
       })();
     }),
   );
@@ -255,7 +260,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   // The friends response already includes the latest message. Show its stored
   // text during initial sync without fetching a speculative history page.
   onSettled(() => {
-    void showPending(conversationId);
+    void showPending();
     const last = props.friend.lastMessage;
     if (cached || !last || chat.revision > 0) return;
     const message = { ...last };
@@ -295,7 +300,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         } catch {
           isLoaded = false;
         } finally {
-          if (active && memory === chatMemory) await showPending(conversationId);
+          if (active && memory === chatMemory) await showPending();
         }
       })();
     },
@@ -371,14 +376,24 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     ];
   });
 
-  const { virtual, measure } = createVirtualizer(() => {
+  // A pending message keeps its key when the server acknowledges it. Only
+  // change virtualizer options when the ordered keys actually change.
+  const rowKeys = createMemo<string[]>((previous) => {
     const current = rows();
+    if (previous?.length === current.length && previous.every((key, i) => key === current[i].key)) {
+      return previous;
+    }
+    return current.map(({ key }) => key);
+  });
+
+  const { virtual, measure } = createVirtualizer(() => {
+    const keys = rowKeys();
     return {
-      count: current.length,
+      count: keys.length,
       getScrollElement: () => scroller,
       estimateSize: () => 48,
       overscan: 10,
-      getItemKey: (index) => current[index].key,
+      getItemKey: (index) => keys[index],
     };
   });
 

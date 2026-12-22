@@ -12,12 +12,12 @@ import {
 } from "solid-js";
 import { toast } from "solid-sonner";
 
-import { chat, retryUnreadable } from "@/chat";
+import { chat, chatMemory, retryUnreadable } from "@/chat";
 import { ChatInput } from "@/components/ChatInput";
 import { MessagesComp } from "@/components/MessagesComp";
 import { Avatar } from "@/components/ui/avatar";
 import { ShieldAlert, ShieldCheck } from "@/components/ui/icons";
-import { initial } from "@/lib/utils";
+import { coalesce, initial } from "@/lib/utils";
 import { MemberContext } from "@/session";
 
 const DeviceVerificationModal = lazy(() => import("@/components/DeviceVerificationModal"), {
@@ -41,39 +41,54 @@ export function ChatInterface(props: { friend: Friend }) {
   const [isReviewing, setIsReviewing] = createSignal(false);
   const [isOpening, setIsOpening] = createSignal(false);
   let active = true;
-
+  let opening = false;
+  let refreshAfterOpen = false;
   let trustRead = 0;
-  const refreshTrustOf = async (contactId: number, isFresh = false) => {
-    const read = ++trustRead;
-    const [devices, trust] = await Promise.all([
-      (isFresh ? deviceDirectory.refresh(contactId) : deviceDirectory.get(contactId)).catch(
-        () => null,
-      ),
-      loadTrustContext(),
-    ]);
-    if (!active || read !== trustRead || (isFresh && devices === null)) return false;
+  const memory = chatMemory;
+  const contactId = props.friend.id;
+  const accountId = member().id;
+  const isCurrent = () =>
+    active && memory === chatMemory && props.friend.id === contactId && member().id === accountId;
+
+  const applySecurity = (devices: ChatDevices | null, trust: TrustContext) =>
     setSecurity((current) => ({
       devices: devices ?? current.devices,
       devicesLoaded: current.devicesLoaded || devices !== null,
       trust,
     }));
-    if (isFresh) setIsReviewing(true);
-    return true;
-  };
 
-  const refreshTrust = () => refreshTrustOf(props.friend.id);
+  const readTrust = coalesce(async () => {
+    if (!isCurrent()) return;
+    if (opening) {
+      refreshAfterOpen = true;
+      return;
+    }
+    const read = trustRead;
+    try {
+      const [devices, trust] = await Promise.all([
+        deviceDirectory.get(contactId).catch(() => null),
+        loadTrustContext(),
+      ]);
+      if (isCurrent() && read === trustRead && !opening) applySecurity(devices, trust);
+    } catch {
+      // Keep the last successful snapshot and retry when the next event arrives.
+    }
+  });
+  const refreshTrust = () => {
+    trustRead += 1;
+    return readTrust();
+  };
 
   // A sync can observe trust changes made in another tab.
   createEffect(
-    () => ({ id: props.friend.id, revision: chat.revision, retries: chat.retries }),
-    ({ id }) => {
-      void refreshTrustOf(id);
+    () => ({ revision: chat.revision, retries: chat.retries }),
+    () => {
+      void refreshTrust();
     },
   );
   onSettled(() => {
     window.addEventListener("focus", refreshTrust);
     return () => {
-      trustRead += 1;
       active = false;
       window.removeEventListener("focus", refreshTrust);
     };
@@ -132,25 +147,44 @@ export function ChatInterface(props: { friend: Friend }) {
     return null;
   });
 
-  const handleVerified = async () => {
+  const handleVerified = () => {
+    if (!isCurrent()) return;
     setIsReviewing(false);
-    await refreshTrust();
+    // The modal has already committed the trust change before calling us.
+    void refreshTrust();
     retryUnreadable();
   };
 
   const openSecurity = async () => {
-    // What is about to be compared or trusted must not be an earlier answer.
-    if (isOpening()) return;
+    if (opening || !isCurrent()) return;
+    opening = true;
+    trustRead += 1; // Any earlier background read must not overwrite this review.
+    const securityRevision = chat.retries;
     setIsOpening(true);
     void DeviceVerificationModal.preload().catch(() => undefined);
     try {
-      if (!(await refreshTrustOf(props.friend.id, true)) && active) {
-        toast.error("Security information changed or could not be loaded. Try again.");
+      const devices = await deviceDirectory.refresh(contactId);
+      const trust = await loadTrustContext();
+      if (!isCurrent()) return;
+      // Routine syncs queue a trailing refresh. Actual device/trust
+      // invalidations still prevent a potentially stale review from opening.
+      if (securityRevision !== chat.retries) {
+        toast.error("Security information changed. Try again.");
+        return;
       }
+      applySecurity(devices, trust);
+      setIsReviewing(true);
     } catch {
-      if (active) toast.error("Could not load security information. Try again.");
+      if (isCurrent()) toast.error("Could not load security information. Try again.");
     } finally {
-      if (active) setIsOpening(false);
+      opening = false;
+      if (isCurrent()) {
+        setIsOpening(false);
+        if (refreshAfterOpen) {
+          refreshAfterOpen = false;
+          void refreshTrust();
+        }
+      }
     }
   };
 
@@ -163,7 +197,7 @@ export function ChatInterface(props: { friend: Friend }) {
             friend={props.friend}
             trust={trust()}
             onClose={() => setIsReviewing(false)}
-            onVerified={() => void handleVerified()}
+            onVerified={handleVerified}
             onOwnDeviceApproved={() => void refreshTrust()}
           />
         )}
