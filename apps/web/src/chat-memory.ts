@@ -16,11 +16,6 @@ export interface ShownMessage {
   failed: boolean;
 }
 
-interface History {
-  items: ShownMessage[];
-  hasMore: boolean;
-}
-
 // Count UTF-16 storage conservatively, including a fixed allowance for row metadata.
 const CACHE_BYTES = 4 * 1024 * 1024;
 
@@ -60,7 +55,7 @@ function boundedCache<K, V>(limit: number) {
 /** One dashboard lifetime. In-flight work retains only its own account's memory. */
 export function createChatMemory() {
   const resolved = boundedCache<number, { message: Message; outcome: Resolved }>(1000);
-  const histories = boundedCache<number, History>(6);
+  const histories = boundedCache<number, ShownMessage[]>(6);
 
   const find = (message: Message) => {
     const entry = resolved.get(message.id);
@@ -116,24 +111,22 @@ export function createChatMemory() {
       return outcomes;
     },
     history: (contactId: number) => histories.get(contactId),
-    saveHistory(contactId: number, history: History) {
-      let start = history.items.length;
+    saveHistory(contactId: number, items: ShownMessage[]) {
+      let start = items.length;
       let bytes = 0;
-      while (start > Math.max(0, history.items.length - 500)) {
-        const row = history.items[start - 1];
+      while (start > 0) {
+        const row = items[start - 1];
         const size = messageBytes(row.message, row.text);
-        if (bytes + size > CACHE_BYTES) break;
+        if (row.failed || row.text === null || bytes + size > CACHE_BYTES) break;
         bytes += size;
         start -= 1;
       }
-      // Only retain a contiguous newest suffix, so pagination can recover older rows.
+      // Only a verified suffix of the latest server page is used for preview.
+      // Pagination and revalidation always start from the authoritative page.
       histories.set(
         contactId,
-        {
-          items: history.items.slice(start),
-          hasMore: history.hasMore || start > 0,
-        },
-        start === history.items.length ? CACHE_BYTES + 1 : bytes,
+        items.slice(start),
+        start === items.length ? CACHE_BYTES + 1 : bytes,
       );
     },
   };

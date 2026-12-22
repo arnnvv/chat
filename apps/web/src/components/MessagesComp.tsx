@@ -101,16 +101,17 @@ function merge(current: Shown[], next: Shown[], keys: Set<string>) {
     }
     const previous = result[low];
     if (previous?.message?.id === id) {
+      const sameMessage =
+        previous.message.senderId === item.message?.senderId &&
+        previous.message.recipientId === item.message?.recipientId &&
+        previous.message.content === item.message?.content;
       if (
-        item.text === null ||
-        (item.failed &&
-          !previous.failed &&
-          previous.text !== null &&
-          previous.message.content === item.message?.content)
+        sameMessage &&
+        (item.text === null || (item.failed && !previous.failed && previous.text !== null))
       )
         continue;
       if (
-        previous.message.content !== item.message?.content ||
+        !sameMessage ||
         previous.key !== item.key ||
         previous.mine !== item.mine ||
         previous.text !== item.text ||
@@ -169,14 +170,14 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
   const conversationId = props.friend.id;
   const cached = memory.history(conversationId);
   let active = true;
-  const [items, setItems] = createSignal<Shown[]>(cached?.items ?? []);
+  const [items, setItems] = createSignal<Shown[]>([]);
+  const [earlyItems, setEarlyItems] = createSignal<Shown[]>(cached ?? []);
   const [pending, setPending] = createSignal<OutboxRecord[]>([]);
-  const [hasMore, setHasMore] = createSignal(cached?.hasMore ?? false);
+  const [hasMore, setHasMore] = createSignal(false);
   const [isLoadingMore, setIsLoadingMore] = createSignal(false);
   /** What `items` is about to be: a signal reads as it was until it is flushed. */
-  let loaded: Shown[] = cached?.items ?? [];
-  const sentKeys = new Set(loaded.map((item) => item.key));
-  let more = cached?.hasMore ?? false;
+  let loaded: Shown[] = [];
+  const sentKeys = new Set<string>();
   let atBottom = true;
   let pageLoaded = false;
   let isFetching = false;
@@ -228,12 +229,6 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
 
   onSettled(() => () => {
     active = false;
-    if (memory === chatMemory && pageLoaded && loaded.length) {
-      memory.saveHistory(conversationId, {
-        items: loaded,
-        hasMore: more,
-      });
-    }
   });
 
   // From here on, whatever arrives or is sent is shown without fetching it.
@@ -252,39 +247,34 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
         if (theirs.length > 0) {
           commit(await decrypt(theirs, userId, contactId));
         }
-        if (!messages.length) await showPending(contactId);
+        if (active && memory === chatMemory) await showPending(contactId);
       })();
     }),
   );
 
-  // Fetch ciphertext in parallel with sync. New ratchet work waits for the first sync.
-  let pageRequest: ReturnType<typeof api.messages> | undefined;
-  const fetchLatest = () => {
-    pageRequest = api.messages(conversationId);
-    void pageRequest.catch(() => undefined);
-    return pageRequest;
-  };
+  // The friends response already includes the latest message. Show its stored
+  // text during initial sync without fetching a speculative history page.
   onSettled(() => {
-    if (!pageRequest) void fetchLatest();
     void showPending(conversationId);
-    if (!cached && chat.revision === 0) {
-      void pageRequest
-        ?.then(async ({ messages }) => {
-          const outcomes = await memory.readCached(messages, props.sessionUser.id, conversationId);
-          if (!active || pageLoaded || !outcomes.some((outcome) => outcome?.ok)) return;
-          commit(
-            messages.map((message, index) => ({
-              key: keyOf(message),
-              message,
-              mine: message.senderId === props.sessionUser.id,
-              text: outcomes[index]?.plaintext ?? null,
-              time: outcomes[index]?.sentAt ?? Date.parse(message.createdAt),
-              failed: false,
-            })),
-          );
-        })
-        .catch(() => undefined);
-    }
+    const last = props.friend.lastMessage;
+    if (cached || !last || chat.revision > 0) return;
+    const message = { ...last };
+    void memory
+      .readCached([message], props.sessionUser.id, conversationId)
+      .then(([outcome]) => {
+        if (!active || memory !== chatMemory || isLoaded || !outcome?.ok) return;
+        setEarlyItems([
+          {
+            key: keyOf(message),
+            message,
+            mine: message.senderId === props.sessionUser.id,
+            text: outcome.plaintext,
+            time: outcome.sentAt ?? Date.parse(message.createdAt),
+            failed: false,
+          },
+        ]);
+      })
+      .catch(() => undefined);
   });
   createEffect(
     () => chat.revision,
@@ -293,28 +283,19 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
       isLoaded = true;
       void (async () => {
         try {
-          const page = await (pageRequest ?? fetchLatest());
-          if (!active) return;
+          const page = await api.messages(conversationId);
+          if (!active || memory !== chatMemory) return;
           const shown = await decrypt(page.messages, props.sessionUser.id, conversationId);
-          if (!active) return;
-          // A cached conversation can have a gap if over a page arrived while away.
-          const lastCached = cached?.items.at(-1)?.message?.id;
-          const first = page.messages[0]?.id;
-          const gap =
-            lastCached !== undefined && first !== undefined && first > lastCached && page.hasMore;
-          if (gap) {
-            loaded = loaded.filter((row) => (row.message?.id ?? 0) >= first);
-            sentKeys.clear();
-            for (const row of loaded) sentKeys.add(row.key);
-            atBottom = true;
-          }
+          if (!active || memory !== chatMemory) return;
           commit(shown);
+          memory.saveHistory(conversationId, shown);
+          setEarlyItems([]);
           pageLoaded = true;
-          if (!cached || gap) more = page.hasMore;
-          setHasMore(more);
+          setHasMore(page.hasMore);
         } catch {
           isLoaded = false;
-          pageRequest = undefined;
+        } finally {
+          if (active && memory === chatMemory) await showPending(conversationId);
         }
       })();
     },
@@ -347,8 +328,7 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
       if (!active || memory !== chatMemory) return;
       anchor = scroller.scrollHeight - scroller.scrollTop;
       commit(shown);
-      more = page.hasMore;
-      setHasMore(more);
+      setHasMore(page.hasMore);
     } catch {
       toast.error("Failed to load older messages.");
     } finally {
@@ -365,17 +345,21 @@ export const MessagesComp = (props: { friend: Friend; sessionUser: SafeUser }) =
     },
   );
   const rows = createMemo(() => {
-    const current = items();
+    const early = earlyItems();
+    const current = early.length
+      ? merge(early, items(), new Set(early.map((row) => row.key)))
+      : items();
     const optimistic = optimisticMessages();
     if (!optimistic.length && !pending().length) return current;
+    const seen = early.length ? new Set(current.map((row) => row.key)) : sentKeys;
     const optimisticIds = new Set(optimistic.map(({ id }) => id));
     return [
       ...current,
       ...pending()
-        .filter(({ id }) => !sentKeys.has(id) && !optimisticIds.has(id))
+        .filter(({ id }) => !seen.has(id) && !optimisticIds.has(id))
         .map(fromOutbox),
       ...optimistic
-        .filter(({ id }) => !sentKeys.has(id))
+        .filter(({ id }) => !seen.has(id))
         .map(({ id, text, time }) => ({
           key: id,
           message: null,

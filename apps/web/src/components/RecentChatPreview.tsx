@@ -10,8 +10,6 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
   // undefined until it has been tried, null when it can't be read.
   const [preview, setPreview] = createSignal<string | null | undefined>(undefined);
 
-  const isSynced = createMemo(() => chat.revision > 0);
-
   const lastMessage = createMemo(
     () => {
       const message = props.friend.lastMessage;
@@ -26,7 +24,14 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
     },
   );
 
-  let attempted: ReturnType<typeof lastMessage>;
+  let attempted:
+    | {
+        message: NonNullable<ReturnType<typeof lastMessage>>;
+        contactId: number;
+        currentUserId: number;
+        memory: typeof chatMemory;
+      }
+    | undefined;
   let failed = true;
   createEffect(
     () => ({
@@ -34,16 +39,22 @@ export const RecentChatPreview = (props: { friend: Friend }) => {
       contactId: props.friend.id,
       currentUserId: member().id,
       // Not before the first sync: this must not decrypt out of order.
-      synced: isSynced(),
+      revision: chat.revision,
       retries: chat.retries,
     }),
-    ({ message, contactId, currentUserId, synced }) => {
-      if (!message || !synced || (message === attempted && !failed)) return undefined;
-      if (attempted !== message) setPreview(undefined);
-      attempted = message;
+    ({ message, contactId, currentUserId, revision }) => {
+      if (!message || revision === 0) return undefined;
+      const memory = chatMemory;
+      const sameAttempt =
+        attempted?.message === message &&
+        attempted.contactId === contactId &&
+        attempted.currentUserId === currentUserId &&
+        attempted.memory === memory;
+      if (sameAttempt && !failed) return undefined;
+      if (!sameAttempt) setPreview(undefined);
+      attempted = { message, contactId, currentUserId, memory };
       failed = true;
       let cancelled = false;
-      const memory = chatMemory;
       memory.resolve([message], currentUserId, contactId).then(
         ([outcome]) => {
           if (!cancelled && memory === chatMemory) {

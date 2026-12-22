@@ -286,7 +286,8 @@ export const sync = coalesce(async () => {
   const arrived: Message[] = [];
   const expected = [...announced];
   try {
-    void sendWaiting();
+    await flush();
+    if (memory !== chatMemory) return;
     const result = await syncMessages(account, {
       after: cursor,
       overlap,
@@ -315,7 +316,7 @@ export const sync = coalesce(async () => {
       console.error("Sync:", error);
     }
   }
-  const hasStranger = received.length > 0 && deliver(received);
+  const hasStranger = deliver(received);
   // Only now: until a sync has ended, nothing else may decrypt. Also after a
   // failure, to show what is stored on this device.
   setState((draft) => {
@@ -384,7 +385,7 @@ export async function checkDevice(user: Pick<SafeUser, "id">) {
     return "ready";
   }
   await cryptoStore.saveOwner(user.id);
-  void maintainDeviceKeys(Number(deviceId)).catch((error) =>
+  await maintainDeviceKeys(Number(deviceId)).catch((error) =>
     console.error("Key maintenance:", error),
   );
   return "ready";
