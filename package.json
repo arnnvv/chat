@@ -13,14 +13,12 @@
     "d": "bun run --filter './apps/*' dev",
     "f": "oxfmt",
     "l": "oxlint",
-    "test": "bun run --filter '*' test",
-    "typecheck": "bun run --filter '*' typecheck"
+    "test": "bun run --filter '*' test"
   },
   "devDependencies": {
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "typescript": "7.0.2"
+    "oxlint-tsgolint": "7.0.2009"
   },
   "overrides": {
     "@effect/platform": "0.97.2",

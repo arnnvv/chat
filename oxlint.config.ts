@@ -3,7 +3,7 @@ import { defineConfig } from "oxlint";
 export default defineConfig({
   plugins: ["typescript", "unicorn", "oxc", "jsx-a11y", "import", "vitest"],
   categories: { correctness: "error", suspicious: "error", perf: "warn" },
-  options: { typeAware: true },
+  options: { typeAware: true, typeCheck: true },
   ignorePatterns: ["**/dist/**", "**/.vercel/**", ".next/**", "next-env.d.ts"],
   rules: {
     "typescript/no-deprecated": "error",

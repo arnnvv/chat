@@ -6,8 +6,7 @@
   "scripts": {
     "build": "vite build && node scripts/vercel-output.mjs",
     "dev": "vite build && (vite build --watch & node --watch --env-file=../../.env dist/dev.mjs)",
-    "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "test": "vitest run"
   },
   "dependencies": {
     "@chat/core": "workspace:*",
